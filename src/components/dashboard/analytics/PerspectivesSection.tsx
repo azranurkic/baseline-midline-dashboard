@@ -124,6 +124,12 @@ export default function PerspectivesSection({ data }: Props) {
           : undefined
       }
     >
+      {data.length > 0 && !data.some((f) => f.qualityOfLife || f.targetCropBenefit || f.timeChange) && (
+        <p className="text-[10px] text-[var(--text-tertiary)] leading-relaxed px-1 py-2">
+          The 2026 midline questionnaire did not ask the quality-of-life, crop-benefit or time-saved questions, so these
+          charts are available for the 2024 baseline only. The Midline 2026 tab shows what the midline measured instead.
+        </p>
+      )}
       {perspectives && (
         <>
           {/* Quality of Life (hidden if no data) */}

@@ -23,7 +23,7 @@ import { Info, ChevronDown, ChevronUp, BrainCircuit, FlaskConical, Play, Pause, 
 import { motion, AnimatePresence } from "framer-motion";
 import ChartExpandModal from "@/components/charts/ChartExpandModal";
 import ComparativeChat from "@/components/dashboard/comparative/ComparativeChat";
-import { mean } from "@/lib/utils/statistics";
+import { mean, isFpcMember } from "@/lib/utils/statistics";
 
 const PROJECT_ORDER: ProjectGroup[] = ["T-1", "T-2", "Control"];
 
@@ -261,7 +261,7 @@ export default function SegmentsPage() {
         f.practiceAdoption !== "Zero GAP practiced"
       )
         entry.gapAdopted++;
-      if (f.fpcMember === "Yes") entry.fpcMembers++;
+      if (isFpcMember(f.fpcMember)) entry.fpcMembers++;
     }
     return PROJECT_ORDER.filter((g) => groupMap.has(g)).map((group) => {
       const data = groupMap.get(group)!;

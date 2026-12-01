@@ -22,17 +22,16 @@ interface WomenComparativeProps {
 const ALL_GROUPS: ProjectGroup[] = ["T-1", "T-2", "Control"];
 const TREATMENT_GROUPS: ProjectGroup[] = ["T-1", "T-2"];
 
-/* Correct field names from Farmer type
- * Q6 is reverse-scored: lower values = more empowered (1=Very involved, 5=Not involved) */
-const WEI_QUESTIONS = [
-  { key: "womenQ1" as keyof Farmer, label: "Input in decisions", reverse: false },
-  { key: "womenQ2" as keyof Farmer, label: "Autonomy in production", reverse: false },
-  { key: "womenQ3" as keyof Farmer, label: "Ownership of assets", reverse: false },
-  { key: "womenQ4" as keyof Farmer, label: "Purchase/sale decisions", reverse: false },
-  { key: "womenQ5" as keyof Farmer, label: "Access to credit", reverse: false },
-  { key: "womenQ6" as keyof Farmer, label: "Income decisions", reverse: true },
-  { key: "womenQ7" as keyof Farmer, label: "Group membership", reverse: false },
-  { key: "womenQ8" as keyof Farmer, label: "Workload balance", reverse: false },
+/* The two rounds asked different influence questions, so only the five topics both asked
+ * are compared, each pairing a baseline field with the midline field that carries it
+ * (see WOMEN_QUESTION_CROSSWALK). Community involvement is reverse-scored: lower values =
+ * more involved (1 = Very involved, 5 = Not involved). */
+const WEI_QUESTIONS: { bKey: keyof Farmer; mKey: keyof Farmer; label: string; reverse: boolean }[] = [
+  { bKey: "womenQ1", mKey: "womenQ1", label: "Crop production & sales", reverse: false },
+  { bKey: "womenQ4", mKey: "womenQ2", label: "Use of crop income", reverse: false },
+  { bKey: "womenQ5", mKey: "womenQ3", label: "Household finances & credit", reverse: false },
+  { bKey: "womenQ6", mKey: "womenQ6", label: "Community involvement", reverse: true },
+  { bKey: "womenQ3", mKey: "womenQ8", label: "Non-farm economic activity", reverse: false },
 ];
 
 function avg(arr: number[]): number {
@@ -190,8 +189,8 @@ export default function WomenComparative({ data, projectFilter }: WomenComparati
   const radarData = useMemo(() => {
     return WEI_QUESTIONS.map((q) => ({
       subject: q.label,
-      Baseline: +getQuestionEmpoweredPct(bFiltered, q.key, q.reverse).toFixed(1),
-      Midline: +getQuestionEmpoweredPct(mFiltered, q.key, q.reverse).toFixed(1),
+      Baseline: +getQuestionEmpoweredPct(bFiltered, q.bKey, q.reverse).toFixed(1),
+      Midline: +getQuestionEmpoweredPct(mFiltered, q.mKey, q.reverse).toFixed(1),
     }));
   }, [bFiltered, mFiltered]);
 
@@ -200,8 +199,8 @@ export default function WomenComparative({ data, projectFilter }: WomenComparati
     return WEI_QUESTIONS.map((q) => {
       const row: Record<string, string | number> = { Question: q.label };
       for (const g of visibleGroups) {
-        const bPct = getQuestionEmpoweredPct(baselineFarmers.filter((f) => f.project === g), q.key, q.reverse);
-        const mPct = getQuestionEmpoweredPct(midlineFarmers.filter((f) => f.project === g), q.key, q.reverse);
+        const bPct = getQuestionEmpoweredPct(baselineFarmers.filter((f) => f.project === g), q.bKey, q.reverse);
+        const mPct = getQuestionEmpoweredPct(midlineFarmers.filter((f) => f.project === g), q.mKey, q.reverse);
         row[`${g} B`] = +bPct.toFixed(1);
         row[`${g} M`] = +mPct.toFixed(1);
         row[`${g} Δ`] = +(mPct - bPct).toFixed(1);
@@ -213,8 +212,8 @@ export default function WomenComparative({ data, projectFilter }: WomenComparati
   // Survey question changes bar chart (project-filtered)
   const surveyChanges = useMemo(() => {
     return WEI_QUESTIONS.map((q) => {
-      const bPct = getQuestionEmpoweredPct(bFiltered, q.key, q.reverse);
-      const mPct = getQuestionEmpoweredPct(mFiltered, q.key, q.reverse);
+      const bPct = getQuestionEmpoweredPct(bFiltered, q.bKey, q.reverse);
+      const mPct = getQuestionEmpoweredPct(mFiltered, q.mKey, q.reverse);
       return { name: q.label, change: +(mPct - bPct).toFixed(1) };
     }).sort((a, b) => Math.abs(b.change) - Math.abs(a.change));
   }, [bFiltered, mFiltered]);
@@ -354,11 +353,11 @@ export default function WomenComparative({ data, projectFilter }: WomenComparati
             </thead>
             <tbody>
               {WEI_QUESTIONS.map((q) => (
-                <tr key={q.key as string} className="border-b border-[var(--card-border)] last:border-0">
+                <tr key={q.label} className="border-b border-[var(--card-border)] last:border-0">
                   <td className="px-2 py-1.5 text-[var(--text-secondary)]">{q.label}</td>
                   {visibleGroups.map((g) => {
-                    const bPct = getQuestionEmpoweredPct(baselineFarmers.filter((f) => f.project === g), q.key, q.reverse);
-                    const mPct = getQuestionEmpoweredPct(midlineFarmers.filter((f) => f.project === g), q.key, q.reverse);
+                    const bPct = getQuestionEmpoweredPct(baselineFarmers.filter((f) => f.project === g), q.bKey, q.reverse);
+                    const mPct = getQuestionEmpoweredPct(midlineFarmers.filter((f) => f.project === g), q.mKey, q.reverse);
                     const delta = mPct - bPct;
                     return (
                       <td key={g} className="text-center px-1.5 py-1.5">

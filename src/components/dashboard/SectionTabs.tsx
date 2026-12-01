@@ -2,9 +2,9 @@
 
 import { useRef, useCallback } from "react";
 import { motion } from "framer-motion";
-import { BarChart3, DollarSign, Wheat, Heart, Leaf } from "lucide-react";
+import { BarChart3, DollarSign, Wheat, Heart, Leaf, Target } from "lucide-react";
 
-export type SectionId = "overview" | "income" | "crops" | "women" | "sustainability";
+export type SectionId = "overview" | "income" | "crops" | "women" | "sustainability" | "midline";
 
 interface SectionTabsProps {
   active: SectionId;
@@ -46,6 +46,12 @@ const TABS: {
     label: "Sustain.",
     icon: <Leaf size={13} />,
     color: "#0DCAF0",
+  },
+  {
+    id: "midline",
+    label: "Midline 2026",
+    icon: <Target size={13} />,
+    color: "#00A17D",
   },
 ];
 

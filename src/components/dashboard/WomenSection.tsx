@@ -9,7 +9,9 @@ import BentoGrid from "@/components/layout/BentoGrid";
 import { Heart, Users, Briefcase, Clock } from "lucide-react";
 import { mean } from "@/lib/utils/statistics";
 import { formatNumber } from "@/lib/utils/formatters";
-import { WOMEN_EMPOWERMENT_QUESTIONS } from "@/lib/data/constants";
+import { womenQuestionLabels } from "@/lib/data/constants";
+import { useData } from "@/providers/DataProvider";
+import type { Farmer } from "@/lib/data/types";
 
 /** Interactive bar chart for daily hours with hover tooltip */
 function HoursBarChart({ data }: { data: { name: string; hours: number; color: string }[] }) {
@@ -143,7 +145,9 @@ function InfluenceStackedBarsLarge({
   );
 }
 
-export default function WomenSection({ data }: { data: import("@/lib/data/types").Farmer[] }) {
+export default function WomenSection({ data }: { data: Farmer[] }) {
+  const { activeRound } = useData();
+  const questionLabels = womenQuestionLabels(activeRound);
   // KPIs
   const kpis = useMemo(() => {
     if (!data.length) return null;
@@ -168,27 +172,51 @@ export default function WomenSection({ data }: { data: import("@/lib/data/types"
       "womenQ1", "womenQ2", "womenQ3", "womenQ4",
       "womenQ5", "womenQ6", "womenQ7", "womenQ8",
     ] as const;
+    // Answers are Likert strings ("3. Has equal influence with others"); a score of 3 or
+    // more counts as adequately empowered, as in the comparative view. Q6 (community
+    // involvement) is reverse-coded, 1 = most involved.
     return qKeys.map((key, i) => {
-      const yesCount = data.filter((f) => f[key] === "Yes").length;
-      const total = data.length;
+      const answered = data.filter((f) => typeof f[key] === "string" && f[key] !== "No Answer" && f[key] !== "");
+      const yesCount = answered.filter((f) => {
+        const v = f[key] as string;
+        if (v === "Yes") return true;
+        const score = parseInt(v, 10);
+        if (Number.isNaN(score)) return false;
+        return key === "womenQ6" ? score <= 3 : score >= 3;
+      }).length;
       return {
-        name: WOMEN_EMPOWERMENT_QUESTIONS[i] || `Q${i + 1}`,
+        name: questionLabels[i] || `Q${i + 1}`,
         yes: yesCount,
-        pct: total ? Math.round((yesCount / total) * 100) : 0,
+        pct: answered.length ? Math.round((yesCount / answered.length) * 100) : 0,
       };
     });
-  }, [data]);
+  }, [data, questionLabels]);
 
   // Hours analysis
   const hoursData = useMemo(() => {
-    const parseHours = (val: string): number => {
+    // Baseline answers are bucket labels ("2. 2 to less than 4 hours"); midline answers
+    // carry the bucket midpoint first ("2.5 hours (2 to less than 3 hours)"). Both are read
+    // as hours: a "from to less than to" bucket becomes its midpoint, "8 hours or more" 9.
+    const parseHours = (val: string | null): number | null => {
+      if (!val) return null;
+      if (/^\d+(\.\d+)? hours/.test(val)) return parseFloat(val);
+      const bucket = val.replace(/^\d+\.\s*/, "");
+      if (/not applicable/i.test(bucket)) return 0;
+      const range = bucket.match(/(\d+)\s*to less than\s*(\d+)/i);
+      if (range) return (Number(range[1]) + Number(range[2])) / 2;
+      const lessThan = bucket.match(/less than\s*(\d+)/i);
+      if (lessThan) return Number(lessThan[1]) / 2;
+      const orMore = bucket.match(/(\d+)\s*hours? or more/i);
+      if (orMore) return Number(orMore[1]) + 1;
       const num = parseFloat(val);
-      return isNaN(num) ? 0 : num;
+      return Number.isNaN(num) ? null : num;
     };
+    const hoursOf = (pick: (f: Farmer) => string | null) =>
+      mean(data.map((f) => parseHours(pick(f))).filter((v): v is number => v != null));
 
-    const household = mean(data.map((f) => parseHours(f.womenHoursHousehold)));
-    const livestock = mean(data.map((f) => parseHours(f.womenHoursLivestock)));
-    const incomeGen = mean(data.map((f) => parseHours(f.womenHoursIncomeGenerating)));
+    const household = hoursOf((f) => f.womenHoursHousehold);
+    const livestock = hoursOf((f) => f.womenHoursLivestock);
+    const incomeGen = hoursOf((f) => f.womenHoursIncomeGenerating);
 
     return [
       { name: "Household", hours: Math.round(household * 10) / 10, color: "#8ECAE6" },

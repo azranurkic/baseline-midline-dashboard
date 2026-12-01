@@ -42,6 +42,32 @@ export const WOMEN_EMPOWERMENT_QUESTIONS = [
   "Time allocation",
 ];
 
+/** The 2026 midline asked a different set of eight influence questions (N7 to N14). */
+export const WOMEN_EMPOWERMENT_QUESTIONS_MIDLINE = [
+  "Growing & selling crops",
+  "Spending crop income",
+  "Household finances",
+  "Children's education",
+  "Family healthcare",
+  "Community meetings",
+  "Buying or selling assets",
+  "Economic freedom",
+];
+
+export function womenQuestionLabels(round: string): string[] {
+  return round === "midline" ? WOMEN_EMPOWERMENT_QUESTIONS_MIDLINE : WOMEN_EMPOWERMENT_QUESTIONS;
+}
+
+/** Baseline question index ↔ midline question index where the two rounds asked the same thing.
+ *  Keys and values are 1-based (womenQ1 … womenQ8). */
+export const WOMEN_QUESTION_CROSSWALK: Record<number, number> = {
+  1: 1, // agricultural production ↔ growing & selling crops
+  4: 2, // income usage ↔ spending crop income
+  5: 3, // credit & savings ↔ household finances
+  6: 6, // community groups ↔ community meetings
+  3: 8, // non-farm activities ↔ freedom for economic activity
+};
+
 export const MAP_CENTER: [number, number] = [26.943, 81.396];
 export const MAP_ZOOM = 10;
 export const TILE_URL =

@@ -18,7 +18,7 @@ export interface ChatMessage {
 /* ── Context types for page/section-aware chat ── */
 
 export type ChatPage = "dashboard" | "segments" | "farmers" | "analytics";
-export type ChatSection = "overview" | "income" | "crops" | "women" | "sustainability" | null;
+export type ChatSection = "overview" | "income" | "crops" | "women" | "sustainability" | "midline" | null;
 export interface ChatContext {
   page: ChatPage;
   section?: ChatSection | null;

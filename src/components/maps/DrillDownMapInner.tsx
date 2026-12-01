@@ -30,6 +30,7 @@ import { useData } from "@/providers/DataProvider";
 import MapMetricToggle from "@/components/maps/MapMetricToggle";
 import type { Farmer } from "@/lib/data/types";
 import { mean, isAboveLIB } from "@/lib/utils/statistics";
+import { getRoundDef } from "@/lib/data/round-config";
 import { useCropStats } from "@/hooks/useCropStats";
 
 /* ──────────── Helpers ──────────── */
@@ -327,11 +328,11 @@ const METRIC_CONFIGS: Record<MapMetric, MetricConfig> = {
     legendSmaller: "Lower % above LIB",
     legendFooter: "Living Income Benchmark",
     legendFooterAbbr: "LIB",
-    legendFooterFull: "Living Income Benchmark ($4,934/yr household)",
+    legendFooterFull: "Living Income Benchmark ({LIB}/yr household)",
     context: {
       metricNote: "Percentage of farmers earning above the Living Income Benchmark",
       benchmarkLabel: "LIB THRESHOLD",
-      benchmarkValue: "$4,934/yr household ($830/yr per-capita)",
+      benchmarkValue: "{LIB}/yr household ({LIB_PC}/yr per-capita)",
       unit: "Percentage of Farmers",
       source: {
         title: "Living Income Community of Practice (Anker methodology)",
@@ -392,7 +393,7 @@ const METRIC_CONFIGS: Record<MapMetric, MetricConfig> = {
     context: {
       metricNote: "Average total net income per household across all income sources",
       benchmarkLabel: "LIB THRESHOLD",
-      benchmarkValue: "$4,934/yr household",
+      benchmarkValue: "{LIB}/yr household",
       unit: "USD per Household, Annually",
       source: {
         title: "Baseline Household Survey",
@@ -1039,7 +1040,11 @@ export default function DrillDownMapInner({
   const { role } = useAuth();
   const { theme } = useTheme();
   const { mapMetric, viewMode } = useDashboardLayout();
-  const { getRound } = useData();
+  const { getRound, activeRound } = useData();
+  // The benchmark the legend quotes follows the active round (2024: $4,934; 2026 midline: provisional $5,997).
+  const roundDef = getRoundDef(activeRound);
+  const libLabel = `$${Math.round(roundDef?.libUsd ?? 4933.5).toLocaleString()}`;
+  const libPcLabel = `$${Math.round(roundDef?.libPerCapitaUsd ?? 830).toLocaleString()}`;
   const { farmerYieldMap } = useCropStats();
   const isComparative = viewMode === "comparative";
   const [mapStyle, setMapStyle] = useState<"admin" | "satellite">("admin");
@@ -1050,7 +1055,15 @@ export default function DrillDownMapInner({
   const clickLockUntil = useRef<number>(0);   // short lock — prevent polygon+marker double-fire
   const compact = useCompactMap();
 
-  const metricConfig = METRIC_CONFIGS[mapMetric];
+  const metricConfig = useMemo<MetricConfig>(() => {
+    const base = METRIC_CONFIGS[mapMetric];
+    const fill = (t: string) => t.split("{LIB_PC}").join(libPcLabel).split("{LIB}").join(libLabel);
+    return {
+      ...base,
+      legendFooterFull: fill(base.legendFooterFull),
+      context: { ...base.context, benchmarkValue: fill(base.context.benchmarkValue) },
+    };
+  }, [mapMetric, libLabel, libPcLabel]);
 
   useEffect(() => {
     fetch("/data/geo/taluks.geojson")
@@ -1341,7 +1354,9 @@ export default function DrillDownMapInner({
       const key = targetLevel as keyof Farmer;
       const bGroups = groupByKey(baselineFarmers, key);
       const mGroups = groupByKey(midlineFarmers, key);
-      const allNames = new Set([...bGroups.keys(), ...mGroups.keys()]);
+      // A change needs both rounds: the 2026 midline covered Barabanki only and uses
+      // current block names, so regions surveyed in one round alone show as no data.
+      const allNames = new Set([...bGroups.keys()].filter((name) => mGroups.has(name)));
       return Array.from(allNames).map((name) => {
         const geoCentroid = selection.level === "all"
           ? districtCentroids.get(name.toUpperCase())
@@ -1358,7 +1373,9 @@ export default function DrillDownMapInner({
     if (selection.level === "block") {
       const bGroups = groupByKey(baselineFarmers, "village" as keyof Farmer);
       const mGroups = groupByKey(midlineFarmers, "village" as keyof Farmer);
-      const allNames = new Set([...bGroups.keys(), ...mGroups.keys()]);
+      // A change needs both rounds: the 2026 midline covered Barabanki only and uses
+      // current block names, so regions surveyed in one round alone show as no data.
+      const allNames = new Set([...bGroups.keys()].filter((name) => mGroups.has(name)));
       return Array.from(allNames).map((name) => {
         const geoCentroid = villageCentroids.get(name.toUpperCase());
         return computeCompRegion(name, bGroups.get(name) || [], mGroups.get(name) || [], "village", geoCentroid);
@@ -1934,7 +1951,7 @@ export default function DrillDownMapInner({
               <div style={{ marginTop: 6, paddingTop: 6, borderTop: "1px solid rgba(0, 0, 0, 0.06)" }}>
                 <span style={{ fontSize: 8, color: "rgba(0,0,0,0.4)", lineHeight: 1.3, display: "block" }}>
                   Change from baseline to midline survey. Positive = improvement.
-                  {mapMetric === "lib" && " Percentage point change in farmers above $4,934/yr."}
+                  {mapMetric === "lib" && ` Percentage point change in farmers above each round's own benchmark (${libLabel}/yr in ${roundDef?.surveyYear ?? 2024}).`}
                   {mapMetric === "income" && " Percentage change in average household income."}
                   {mapMetric === "productivity" && " Percentage point change in productivity index (0-100%)."}
                   {mapMetric === "resources" && " Percentage point change in resources index (0-100%)."}
@@ -1970,13 +1987,13 @@ export default function DrillDownMapInner({
               <li style={{ display: "flex", alignItems: "center", gap: 6 }}>
                 <span aria-hidden="true" style={{ width: compact ? 8 : 10, height: compact ? 8 : 10, borderRadius: "50%", background: metricConfig.farmerDotPositive, border: "1.5px solid rgba(0,0,0,0.1)", display: "inline-block", flexShrink: 0 }} />
                 <span style={{ fontSize: compact ? 8 : 10, color: "rgba(0, 0, 0, 0.75)", fontWeight: 500 }}>
-                  {mapMetric === "lib" ? "Above LIB ($4,934/yr)" : mapMetric === "productivity" ? "Productivity \u2265 50%" : mapMetric === "income" ? "Income \u2265 $4,934" : "Resources Index \u2265 0.5"}
+                  {mapMetric === "lib" ? `Above LIB (${libLabel}/yr)` : mapMetric === "productivity" ? "Productivity \u2265 50%" : mapMetric === "income" ? `Income \u2265 ${libLabel}` : "Resources Index \u2265 0.5"}
                 </span>
               </li>
               <li style={{ display: "flex", alignItems: "center", gap: 6 }}>
                 <span aria-hidden="true" style={{ width: compact ? 8 : 10, height: compact ? 8 : 10, borderRadius: "50%", background: metricConfig.farmerDotNegative, border: "1.5px solid rgba(0,0,0,0.1)", display: "inline-block", flexShrink: 0 }} />
                 <span style={{ fontSize: compact ? 8 : 10, color: "rgba(0, 0, 0, 0.75)", fontWeight: 500 }}>
-                  {mapMetric === "lib" ? "Below LIB" : mapMetric === "productivity" ? "Productivity < 50%" : mapMetric === "income" ? "Income < $4,934" : "Resources Index < 0.5"}
+                  {mapMetric === "lib" ? "Below LIB" : mapMetric === "productivity" ? "Productivity < 50%" : mapMetric === "income" ? `Income < ${libLabel}` : "Resources Index < 0.5"}
                 </span>
               </li>
               <li style={{ display: "flex", alignItems: "center", gap: 6 }}>

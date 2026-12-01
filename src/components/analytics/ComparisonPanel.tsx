@@ -32,6 +32,9 @@ import {
   type ModelYear,
   runLIBScenario,
   getPresetScenarios,
+  BASELINE_YEAR,
+  type ReportedRound,
+  type LockedAnchor,
   loadSavedScenarios,
   deleteSavedScenario,
   saveScenario,
@@ -69,6 +72,11 @@ interface ComparisonPanelProps {
   initialScenarios: LIBScenarioParams[];
   targetYear: ModelYear;
   projectionYears: number;
+  /** Survey year the farmers describe; projections start here (default: 2024 baseline) */
+  anchorYear?: number;
+  /** Earlier survey rounds shown as reported years */
+  reportedRounds?: ReportedRound[];
+  lockedAnchor?: LockedAnchor;
   onBack: () => void;
 }
 
@@ -349,6 +357,9 @@ export default function ComparisonPanel({
   initialScenarios,
   targetYear,
   projectionYears,
+  anchorYear = BASELINE_YEAR,
+  reportedRounds,
+  lockedAnchor,
   onBack,
 }: ComparisonPanelProps) {
   // ─── State ──────────────────────────────────────────────────────────────────
@@ -368,7 +379,7 @@ export default function ComparisonPanel({
   const savedSectionRef = useRef<HTMLDivElement>(null);
 
   // ─── Derived scenario lists ─────────────────────────────────────────────────
-  const presets = useMemo(() => getPresetScenarios(projectionYears), [projectionYears]);
+  const presets = useMemo(() => getPresetScenarios(projectionYears, anchorYear), [projectionYears, anchorYear]);
   const presetNames = useMemo(() => new Set(presets.map((s) => s.name)), [presets]);
 
   // Saved scenarios that are NOT presets (to avoid duplicate rows)
@@ -411,10 +422,10 @@ export default function ComparisonPanel({
       if (!hasRun) return [];
       return selectedScenarios.map((s) => ({
         params: s,
-        result: runLIBScenario(farmers, { ...s, targetYear }),
+        result: runLIBScenario(farmers, { ...s, targetYear, anchorYear, reportedRounds, lockedAnchor }),
       }));
     },
-    [hasRun, selectedScenarios, farmers, targetYear]
+    [hasRun, selectedScenarios, farmers, targetYear, anchorYear, reportedRounds, lockedAnchor]
   );
 
   // ─── AI Insights ────────────────────────────────────────────────────────────
@@ -431,7 +442,7 @@ export default function ComparisonPanel({
   }, [hasRun, comparisonInsights]);
 
   // ─── Chart data ─────────────────────────────────────────────────────────────
-  const modelYears = useMemo(() => generateYears(projectionYears), [projectionYears]);
+  const modelYears = useMemo(() => generateYears(projectionYears, anchorYear), [projectionYears, anchorYear]);
 
   const bauResult = useMemo(
     () => scenarioResults.find((s) => s.params.name === "Business as Usual"),

@@ -6,7 +6,7 @@
  */
 
 import type { Farmer, ProjectGroup } from "@/lib/data/types";
-import { isAboveLIB, median } from "./statistics";
+import { isAboveLIB, isFpcMember, hasTraining, hasGapAdoption, median } from "./statistics";
 
 /* ═══════════════════════════════════
    Types
@@ -153,7 +153,7 @@ const METRICS: MetricDef[] = [
     id: "gapAdoptionPct",
     label: "GAP Adoption Rate",
     extract: (f) =>
-      pct(f.filter((x) => x.practiceAdoption === "Yes" || x.practiceAdoption === "yes").length, f.length),
+      pct(f.filter((x) => hasGapAdoption(x.practiceAdoption)).length, f.length),
     format: "percent",
     higherIsBetter: true,
   },
@@ -161,7 +161,7 @@ const METRICS: MetricDef[] = [
     id: "fpcMembershipPct",
     label: "FPC Membership",
     extract: (f) =>
-      pct(f.filter((x) => x.fpcMember === "Yes" || x.fpcMember === "yes").length, f.length),
+      pct(f.filter((x) => isFpcMember(x.fpcMember)).length, f.length),
     format: "percent",
     higherIsBetter: true,
   },
@@ -169,7 +169,7 @@ const METRICS: MetricDef[] = [
     id: "trainingPct",
     label: "Training Participation",
     extract: (f) =>
-      pct(f.filter((x) => x.trainingParticipation === "Yes" || x.trainingParticipation === "yes").length, f.length),
+      pct(f.filter((x) => hasTraining(x.trainingParticipation)).length, f.length),
     format: "percent",
     higherIsBetter: true,
   },

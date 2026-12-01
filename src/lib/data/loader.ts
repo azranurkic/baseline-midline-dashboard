@@ -1,4 +1,4 @@
-import { Farmer, CropRecord, Aggregates } from "./types";
+import { Farmer, CropRecord, Aggregates, MidlineExtras } from "./types";
 
 const cache = new Map<string, unknown>();
 
@@ -34,6 +34,11 @@ export async function loadAggregates(round: string = "baseline"): Promise<Aggreg
 
 export async function loadCropData(crop: string, round: string = "baseline"): Promise<CropRecord[]> {
   return loadJSON<CropRecord[]>(`/api/data/crops?crop=${encodeURIComponent(crop)}&round=${round}`);
+}
+
+/** Round-specific measures keyed by farmer id (midline only today). */
+export async function loadExtras(round: string = "midline"): Promise<Record<string, MidlineExtras>> {
+  return loadJSON<Record<string, MidlineExtras>>(`/api/data/extras?round=${round}`);
 }
 
 export async function loadGeoJSON(
