@@ -151,7 +151,7 @@ const METRICS: MetricDef[] = [
   },
   {
     id: "gapAdoptionPct",
-    label: "GAP Adoption Rate",
+    label: "Any GAP Practice",
     extract: (f) =>
       pct(f.filter((x) => hasGapAdoption(x.practiceAdoption)).length, f.length),
     format: "percent",
@@ -175,7 +175,7 @@ const METRICS: MetricDef[] = [
   },
   {
     id: "avgWEI",
-    label: "Women Empowerment Index",
+    label: "Women Empowerment Index (2026 asked different questions)",
     extract: (f) => {
       const scores = f.map((x) => x.womenEmpowerment).filter((v): v is number => v != null && isFinite(v));
       return avg(scores);
@@ -199,10 +199,10 @@ const METRICS: MetricDef[] = [
   },
   {
     id: "offFarmDep",
-    label: "Off-Farm Dependency",
+    label: "Off-Farm Dependency (median share)",
     extract: (f) => {
       const vals = f.map((x) => x.offFarmDependency).filter((v): v is number => v != null && isFinite(v));
-      return avg(vals);
+      return vals.length ? median(vals) * 100 : 0;
     },
     format: "percent",
     higherIsBetter: false, // lower dependency is better

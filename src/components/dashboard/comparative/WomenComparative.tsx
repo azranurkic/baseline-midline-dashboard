@@ -27,11 +27,11 @@ const TREATMENT_GROUPS: ProjectGroup[] = ["T-1", "T-2"];
  * (see WOMEN_QUESTION_CROSSWALK). Community involvement is reverse-scored: lower values =
  * more involved (1 = Very involved, 5 = Not involved). */
 const WEI_QUESTIONS: { bKey: keyof Farmer; mKey: keyof Farmer; label: string; reverse: boolean }[] = [
-  { bKey: "womenQ1", mKey: "womenQ1", label: "Crop production & sales", reverse: false },
-  { bKey: "womenQ4", mKey: "womenQ2", label: "Use of crop income", reverse: false },
-  { bKey: "womenQ5", mKey: "womenQ3", label: "Household finances & credit", reverse: false },
-  { bKey: "womenQ6", mKey: "womenQ6", label: "Community involvement", reverse: true },
-  { bKey: "womenQ3", mKey: "womenQ8", label: "Non-farm economic activity", reverse: false },
+  { bKey: "womenQ1", mKey: "womenQ1", label: "Crops", reverse: false },
+  { bKey: "womenQ4", mKey: "womenQ2", label: "Crop income", reverse: false },
+  { bKey: "womenQ5", mKey: "womenQ3", label: "Finances", reverse: false },
+  { bKey: "womenQ6", mKey: "womenQ6", label: "Community", reverse: true },
+  { bKey: "womenQ3", mKey: "womenQ8", label: "Non-farm work", reverse: false },
 ];
 
 function avg(arr: number[]): number {
@@ -283,7 +283,7 @@ export default function WomenComparative({ data, projectFilter }: WomenComparati
       </ChartContainer>
 
       {/* ── 3. WEI by Group ── */}
-      <ChartContainer title="WEI Score by Group" subtitle="Baseline \u2192 Midline \u00b7 not strictly comparable: the two rounds scored different questions"
+      <ChartContainer title="WEI Score by Group" subtitle="Baseline → Midline · not strictly comparable, the two rounds scored different questions"
         tableData={weiDumbbell.map((d) => ({
           Group: d.label,
           Baseline: d.baseline.toFixed(2),

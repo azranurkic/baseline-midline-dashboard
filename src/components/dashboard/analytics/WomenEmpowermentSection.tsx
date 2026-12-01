@@ -3,7 +3,8 @@
 import { useMemo } from "react";
 import { Heart } from "lucide-react";
 import { formatUSD } from "@/lib/utils/formatters";
-import { GENDER_COLORS, WOMEN_EMPOWERMENT_QUESTIONS } from "@/lib/data/constants";
+import { GENDER_COLORS, womenQuestionLabels } from "@/lib/data/constants";
+import { useData } from "@/providers/DataProvider";
 import type { Farmer } from "@/lib/data/types";
 import {
   Section,
@@ -85,6 +86,8 @@ function InfluenceStackedBars({
 }
 
 export default function WomenEmpowermentSection({ data }: Props) {
+  const { activeRound } = useData();
+  const questionLabels = womenQuestionLabels(activeRound);
   const women = useMemo(() => {
     if (!data.length) return null;
     const empValues = data
@@ -156,7 +159,7 @@ export default function WomenEmpowermentSection({ data }: Props) {
       "Freedom of movement": "Movement",
       "Time allocation": "Time Alloc.",
     };
-    const questionData = WOMEN_EMPOWERMENT_QUESTIONS.map((label, i) => {
+    const questionData = questionLabels.map((label, i) => {
       const key = qKeys[i];
       const yesCount = data.filter((f) => isPositive(f[key], i)).length;
       return {
@@ -253,7 +256,7 @@ export default function WomenEmpowermentSection({ data }: Props) {
       maleInterested,
       knowledgeData,
     };
-  }, [data]);
+  }, [data, questionLabels]);
 
   const tableData: TableRow[] = useMemo(() => {
     if (!women) return [];

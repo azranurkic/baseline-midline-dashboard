@@ -44,13 +44,13 @@ export const WOMEN_EMPOWERMENT_QUESTIONS = [
 
 /** The 2026 midline asked a different set of eight influence questions (N7 to N14). */
 export const WOMEN_EMPOWERMENT_QUESTIONS_MIDLINE = [
-  "Growing & selling crops",
-  "Spending crop income",
+  "Crops: grow & sell",
+  "Crop income use",
   "Household finances",
   "Children's education",
   "Family healthcare",
   "Community meetings",
-  "Buying or selling assets",
+  "Buying/selling assets",
   "Economic freedom",
 ];
 

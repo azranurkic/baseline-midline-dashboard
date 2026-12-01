@@ -441,7 +441,7 @@ export default function OverviewComparative({ data, projectFilter }: OverviewCom
       {/* ── 5. % Above Living Income by Group — "Which group improved most?" ── */}
       <ChartContainer
         title="% Above Living Income by Group"
-        subtitle="Baseline \u2192 Midline progression"
+        subtitle="Baseline → Midline progression"
         tableData={dumbbellData.map((d) => ({
           Group: d.label,
           Baseline: formatPercent(d.baseline),
@@ -559,7 +559,7 @@ export default function OverviewComparative({ data, projectFilter }: OverviewCom
           {/* 8a. Crop Income Dumbbell */}
           <ChartContainer
             title="Avg Net Income by Crop"
-            subtitle="Baseline \u2192 Midline"
+            subtitle="Baseline → Midline"
             tableData={cropSummary.map((c) => ({
               Crop: c.name,
               Baseline: formatUSD(c.baseline),
@@ -599,7 +599,7 @@ export default function OverviewComparative({ data, projectFilter }: OverviewCom
       {/* ── 9. Change Heatmap — "Comprehensive metric view" ── */}
       <ChartContainer
         title="Change Heatmap \u2014 All Metrics"
-        subtitle="Colour intensity encodes magnitude of baseline \u2192 midline shift"
+        subtitle="Colour intensity encodes magnitude of baseline → midline shift"
         tableData={heatmapCells.map((c) => ({
           Metric: c.label,
           Group: c.group,
