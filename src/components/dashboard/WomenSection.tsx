@@ -257,14 +257,9 @@ export default function WomenSection({ data }: { data: Farmer[] }) {
 
   // Decision Influence — full distribution per domain (Q1-Q5, Q7)
   const influenceDistribution = useMemo(() => {
-    const influenceQs = [
-      { label: "Agri. Production", key: "womenQ1" as const },
-      { label: "Livestock Mgmt", key: "womenQ2" as const },
-      { label: "Non-Farm Activities", key: "womenQ3" as const },
-      { label: "Income Usage", key: "womenQ4" as const },
-      { label: "Credit & Savings", key: "womenQ5" as const },
-      { label: "Freedom of Movement", key: "womenQ7" as const },
-    ];
+    // The five-point influence questions of the active round (Q6 is an involvement scale, Q8 a freedom scale at midline)
+    const keys = ["womenQ1", "womenQ2", "womenQ3", "womenQ4", "womenQ5", "womenQ7"] as const;
+    const influenceQs = keys.map((key) => ({ key, label: questionLabels[Number(key.slice(-1)) - 1] }));
     return influenceQs.map(({ label, key }) => {
       const answered = data.filter((f) => f[key] && f[key] !== "No Answer");
       const total = answered.length || 1;
@@ -274,7 +269,7 @@ export default function WomenSection({ data }: { data: Farmer[] }) {
       });
       return { name: label, levels };
     });
-  }, [data]);
+  }, [data, questionLabels]);
 
   // Participation in Activities (Q6 — involvement level distribution) — percentages
   const participationData = useMemo(() => {

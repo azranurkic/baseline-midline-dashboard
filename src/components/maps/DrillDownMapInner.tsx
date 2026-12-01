@@ -1043,7 +1043,7 @@ export default function DrillDownMapInner({
   const { getRound, activeRound } = useData();
   // The benchmark the legend quotes follows the active round (2024: $4,934; 2026 midline: provisional $5,997).
   const roundDef = getRoundDef(activeRound);
-  const libLabel = `$${Math.round(roundDef?.libUsd ?? 4933.5).toLocaleString()}`;
+  const libLabel = `$${Math.round(roundDef?.libUsd ?? 4933.5).toLocaleString()}${roundDef?.libProvisional ? " provisional" : ""}`;
   const libPcLabel = `$${Math.round(roundDef?.libPerCapitaUsd ?? 830).toLocaleString()}`;
   const { farmerYieldMap } = useCropStats();
   const isComparative = viewMode === "comparative";
@@ -1950,7 +1950,7 @@ export default function DrillDownMapInner({
             {!compact && (
               <div style={{ marginTop: 6, paddingTop: 6, borderTop: "1px solid rgba(0, 0, 0, 0.06)" }}>
                 <span style={{ fontSize: 8, color: "rgba(0,0,0,0.4)", lineHeight: 1.3, display: "block" }}>
-                  Change from baseline to midline survey. Positive = improvement.
+                  Change from baseline to midline survey. Positive = improvement. Grey = not surveyed in both rounds.
                   {mapMetric === "lib" && ` Percentage point change in farmers above each round's own benchmark (${libLabel}/yr in ${roundDef?.surveyYear ?? 2024}).`}
                   {mapMetric === "income" && " Percentage change in average household income."}
                   {mapMetric === "productivity" && " Percentage point change in productivity index (0-100%)."}

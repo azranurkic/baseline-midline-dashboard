@@ -1,7 +1,11 @@
 /**
- * Convert the Heurista midline export (documented CSV package of study
- * s_tLDtrv_QNJwG, "Midline Survey: Mint Farming & Livelihood Outcomes
- * Assessment (2026)") into the dashboard's midline round.
+ * Convert the Heurista midline export (documented CSV package of the study
+ * "Midline Survey: Mint Farming & Livelihood Outcomes Assessment (2026)")
+ * into the dashboard's midline round.
+ *
+ * The repository is public, so the files written here carry no direct
+ * identifiers: no names, phone numbers or free text, coordinates rounded to
+ * two decimals (about a kilometre), and no Heurista response or household ids.
  *
  * Input:  the data CSV from Heurista's csv_package export, requested with
  *         calculated=all against the "Final data analysis" Statistics
@@ -211,7 +215,8 @@ function main() {
     const id = panel ? trailing : NEW_ID_BASE + ++newSeq;
     usedIds.add(id);
 
-    const gps = (r.a12 || "").split(/\s+/).map(Number);
+    // Public repository: coordinates to two decimals (about 1 km), enough for the village map
+    const gps = (r.a12 || "").split(/\s+/).map((v) => Math.round(Number(v) * 100) / 100);
     const hhSize = num(r.a5);
     const totalAcre = num(r.total_acre);
     const mintAcre = num(r.mint_acre) ?? 0;
@@ -233,7 +238,7 @@ function main() {
       district: str(r.district) ?? "Barabanki",
       block: normaliseBlock(blockRaw),
       village: (villageRaw ?? "UNKNOWN").toUpperCase(),
-      name: str(r.a1) ?? str(r.farmer),
+      name: `Farmer ${id}`,
       age: num(r.a2),
       caste: str(r.a4),
       gender: str(r.a3),
@@ -307,9 +312,7 @@ function main() {
       ...carbon,
       // ── Midline-only measures (not asked at baseline) ──
       midline: {
-        responseId: str(r["Response ID"]),
         panel,
-        baselineHouseholdId: hhid2024,
         arm: str(r.arm4),
         controlType: str(r.control_type),
         cluster: str(r.cluster),
@@ -378,6 +381,8 @@ function main() {
     };
   });
 
+  const identifying = JSON.stringify(farmers.slice(0, 50)).match(/"(a1|a7|farmer|enu_name|phone)"/);
+  if (identifying) throw new Error(`Identifying column ${identifying[1]} leaked into the output`);
   const panelCount = farmers.filter((f) => f.midline.panel).length;
   console.log(`  panel households keeping their baseline id: ${panelCount}; new households: ${farmers.length - panelCount}`);
 
@@ -460,7 +465,6 @@ function main() {
     villages,
     source: {
       system: "Heurista",
-      studyId: "s_tLDtrv_QNJwG",
       study: "Midline Survey: Mint Farming & Livelihood Outcomes Assessment (2026)",
       workspace: "Final data analysis",
       exportedAt: "2026-12-01T17:36:07Z",

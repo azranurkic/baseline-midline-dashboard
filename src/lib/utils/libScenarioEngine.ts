@@ -1107,6 +1107,25 @@ export function balanceRabiAcreage(
   return result;
 }
 
+/** Move a scenario's year-keyed schedules and target year onto another anchor year,
+ *  keeping every lever. A scenario saved under the 2024 baseline then loads cleanly
+ *  when the tool is anchored on the 2026 midline. */
+export function rebaseScenarioParams(scenario: LIBScenarioParams, anchorYear: number): LIBScenarioParams {
+  const from = scenario.anchorYear ?? BASELINE_YEAR;
+  if (from === anchorYear) return scenario;
+  const shift = anchorYear - from;
+  const rekey = (m: Record<number, number> | undefined) =>
+    Object.fromEntries(Object.entries(m ?? {}).map(([y, v]) => [Number(y) + shift, v])) as Record<number, number>;
+  return {
+    ...scenario,
+    anchorYear,
+    targetYear: scenario.targetYear + shift,
+    t2YearlyIntake: rekey(scenario.t2YearlyIntake),
+    t1Offboarding: rekey(scenario.t1Offboarding),
+    reportedYears: [anchorYear],
+  };
+}
+
 // ─── Default / Empty Params ───────────────────────────────────────────────────
 
 export function createDefaultParams(name = "Untitled Scenario", projectionYears = 6, anchorYear: number = BASELINE_YEAR): LIBScenarioParams {

@@ -27,6 +27,8 @@ export interface RoundDef {
   libPerCapitaUsd: number;
   /** Where the round's records come from */
   source: string;
+  /** True while the round's benchmark is a provisional figure */
+  libProvisional?: boolean;
 }
 
 export type RoundId = "baseline" | "midline" | "endline";
@@ -54,7 +56,9 @@ export const ROUNDS: RoundDef[] = [
     surveyYear: 2026,
     libUsd: 5996.5,
     libPerCapitaUsd: 999.4,
-    source: "Heurista study s_tLDtrv_QNJwG, Final data analysis workspace, exported 2026-12-01, 2,158 households",
+    source: "Heurista midline study (Mint Farming & Livelihood Outcomes Assessment 2026), Final data analysis workspace, exported 2026-12-01, 2,158 households",
+    /** The 2026 benchmark is provisional until the Anker living income study for Barabanki and Sitapur reports */
+    libProvisional: true,
   },
   // Uncomment when endline data arrives:
   // {

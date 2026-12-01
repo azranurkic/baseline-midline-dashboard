@@ -83,16 +83,14 @@ export interface Farmer {
   miscActivities: number | null;
   carbonFromTrees: number | null;
   carbonFromHousehold: number | null;
-  /** Measures only the 2026 midline asked (Heurista study s_tLDtrv_QNJwG); absent on baseline records */
+  /** Measures only the 2026 midline asked (Heurista midline study); absent on baseline records */
   midline?: MidlineExtras;
 }
 
 /** Midline-only measures, grouped by questionnaire module. Flags are 1/0, null when not asked. */
 export interface MidlineExtras {
-  responseId: string | null;
   /** Interviewed at the 2024 baseline; the record keeps its baseline id */
   panel: boolean;
-  baselineHouseholdId: string | null;
   /** Analysis-plan arm: T-1, T-2, Control-T1type, Control-T2type */
   arm: string | null;
   controlType: string | null;
@@ -199,7 +197,7 @@ export interface Aggregates {
   villages: string[];
   /** Provenance of the round's data (midline only) */
   source?: {
-    system: string; studyId: string; study: string; workspace: string; exportedAt: string;
+    system: string; study: string; workspace: string; exportedAt: string;
     surveyYear: number; usdPerInr: number; provisionalLibUsd: number; households: number; analysisSample: number; panelHouseholds: number;
   };
 }

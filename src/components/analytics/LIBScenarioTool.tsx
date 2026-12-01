@@ -57,6 +57,7 @@ import {
   generateDefaultT2Intake,
   generateDefaultT1Offboarding,
   createDefaultParams,
+  rebaseScenarioParams,
   runLIBScenario,
   loadSavedScenarios,
   saveScenario,
@@ -803,9 +804,10 @@ export default function LIBScenarioTool() {
   const [mode, setMode] = useState<ScenarioMode>("builder");
   const [params, setParams] = useState<LIBScenarioParams>(() => createDefaultParams("Business as Usual", 6, anchorYear));
 
-  // Switching rounds re-bases the horizon, intake and offboarding years on the new anchor.
+  // Switching rounds moves the horizon, intake and offboarding years onto the new anchor and keeps every lever.
   useEffect(() => {
-    setParams((p) => (p.anchorYear === anchorYear ? p : createDefaultParams(p.name, p.projectionYears ?? 6, anchorYear)));
+    setParams((p) => rebaseScenarioParams(p, anchorYear));
+    setComparisonScenarios([]);
   }, [anchorYear]);
   const [showScenariosPanel, setShowScenariosPanel] = useState(false);
   const [comparisonScenarios, setComparisonScenarios] = useState<LIBScenarioParams[]>([]);
@@ -879,9 +881,9 @@ export default function LIBScenarioTool() {
   }, [params, result]);
 
   const handleLoad = useCallback((s: LIBScenarioParams) => {
-    setParams(s);
+    setParams(rebaseScenarioParams(s, anchorYear));
     setShowScenariosPanel(false);
-  }, []);
+  }, [anchorYear]);
 
   const hasChanges = useMemo(() => {
     const defaults = createDefaultParams("", params.projectionYears ?? 6, anchorYear);
@@ -1030,6 +1032,8 @@ export default function LIBScenarioTool() {
 
           {/* Anchor survey round: which round's incomes the projection starts from */}
           <div
+            role="group"
+            aria-label="Anchor survey round"
             className="flex items-center gap-0.5 p-0.5 rounded-md"
             style={{ background: "var(--card-bg)", border: "1px solid var(--card-border)" }}
             title="Survey round the projection starts from. Earlier rounds are shown as reported years."
@@ -1040,6 +1044,9 @@ export default function LIBScenarioTool() {
                 <button
                   key={r.id}
                   onClick={() => setActiveRound(r.id)}
+                  aria-pressed={isActive}
+                  aria-label={`Project from the ${r.label} ${r.surveyYear} survey`}
+                  title={`Project from the ${r.label} ${r.surveyYear} survey${r.libProvisional ? " (provisional benchmark)" : ""}`}
                   className="px-2 py-0.5 rounded text-[10px] font-semibold transition-colors"
                   style={{
                     color: isActive ? r.color : "var(--text-tertiary)",
@@ -1052,9 +1059,10 @@ export default function LIBScenarioTool() {
               );
             })}
           </div>
-          <span className="text-[9px] text-[var(--text-tertiary)] hidden lg:inline">
+          <span className="text-[9px] text-[var(--text-tertiary)]">
             Projecting from {roundDef?.label ?? "Baseline"} {anchorYear} · {data.length.toLocaleString()} surveyed households
             {reportedRounds.length > 0 ? ` · ${reportedRounds.map((r) => `${r.label} ${r.year}`).join(", ")} reported` : ""}
+            {roundDef?.libProvisional && !lockedAnchor ? " · provisional 2026 benchmark" : ""}
           </span>
 
           {/* scenario name is prompted on save / download — no persistent input */}

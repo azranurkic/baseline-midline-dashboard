@@ -283,7 +283,7 @@ export default function WomenComparative({ data, projectFilter }: WomenComparati
       </ChartContainer>
 
       {/* ── 3. WEI by Group ── */}
-      <ChartContainer title="WEI Score by Group" subtitle="Baseline \u2192 Midline"
+      <ChartContainer title="WEI Score by Group" subtitle="Baseline \u2192 Midline \u00b7 not strictly comparable: the two rounds scored different questions"
         tableData={weiDumbbell.map((d) => ({
           Group: d.label,
           Baseline: d.baseline.toFixed(2),
@@ -301,7 +301,7 @@ export default function WomenComparative({ data, projectFilter }: WomenComparati
       </ChartContainer>
 
       {/* ── 4. Empowerment Radar ── */}
-      <ChartContainer title="Empowerment Dimensions" subtitle="% Empowered (score ≥ 3) — Baseline vs Midline"
+      <ChartContainer title="Empowerment Dimensions" subtitle="% Empowered (score ≥ 3) — only the five topics both rounds asked; wording differs, read as direction"
         tableData={radarData.map((d) => ({
           Dimension: d.subject,
           "Baseline (%)": `${d.Baseline}%`,
@@ -382,7 +382,7 @@ export default function WomenComparative({ data, projectFilter }: WomenComparati
       {hoursData.length > 0 && (
         <ChartContainer
           title="Women's Work Hours"
-          subtitle="Avg hours per activity — Baseline vs Midline"
+          subtitle="Avg hours per activity — bucket midpoints; the rounds used different buckets"
           tableData={hoursData.map((d) => ({
             Activity: d.name,
             "Baseline (hrs)": d.Baseline,

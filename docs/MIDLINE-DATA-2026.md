@@ -9,14 +9,14 @@ The midline round now holds the real 2026 survey, exported from Heurista on 1 De
 
 | | |
 |---|---|
-| Study | "Midline Survey: Mint Farming & Livelihood Outcomes Assessment (2026)", id `s_tLDtrv_QNJwG` |
-| Export | documented CSV package (`/api/surveys/{id}/export?format=csv_package&calculated=all&workspaceId=…&gpsRedaction=full`) |
+| Study | "Midline Survey: Mint Farming & Livelihood Outcomes Assessment (2026)" in Heurista (study id and export recipe in the internal handoff notes, not here) |
+| Export | Heurista's documented CSV package with all calculated variables of the analysis workspace |
 | Calculated variables | the 318 variables of the "Final data analysis" Statistics workspace (the analyst's income, LIB, GAP and empowerment definitions), computed per household exactly as Heurista's Statistics computes them |
 | Households | 2,158 completed interviews; 2,112 in the analysis sample (46 Control households have no small/large cell and are kept with group Control) |
 | Exchange rate | 0.01047 USD per INR, the workspace's own rate for every `*_usd` variable |
 | Converter | `scripts/heurista-to-midline.ts <data.csv>` writes `src/data/rounds/midline/` (`farmers.json`, `aggregates.json`, `crops/*.json`, and `extras.json` with the midline-only measures keyed by farmer id, served by `/api/data/extras`) |
 
-The raw export (data, dictionary with every formula, QC tables, README) is kept outside the repository because it carries names, phone numbers and GPS points: `~/AI/client-studies/midline-export-2026-12-01/` on the Mac mini.
+The raw export (data, dictionary with every formula, QC tables, README) is kept outside the repository because it carries names, phone numbers and GPS points. This repository is public, so the committed midline files carry no direct identifiers: names are replaced by `Farmer <id>`, coordinates are rounded to two decimals (about a kilometre, enough for the village map), and the Heurista response and 2024 household ids are not included. The converter refuses to run if a name or phone column reaches the output. The 2024 baseline file predates this rule and still carries names and precise coordinates; that is flagged separately.
 
 ## Sample
 
@@ -63,6 +63,7 @@ The converter follows `scripts/csv-to-baseline.ts` so the rounds compare like fo
 | carbon fields | the baseline's component model with the same factors and a fixed random seed | |
 | `qualityOfLife`, `targetCropBenefit`, `timeChange`, `irrigationSession` | not asked in 2026 | null; the Perspectives card says so |
 | `extras.json` → `midline.*` | see `MidlineExtras` in `src/lib/data/types.ts` | everything the 2026 round measured that 2024 did not; kept in a separate file so `farmers.json` stays about 4.5 MB |
+| `name`, `lat`, `lon` | `Farmer <id>`; GPS to 2 decimals | public repository, see above |
 
 ### Crop files
 
