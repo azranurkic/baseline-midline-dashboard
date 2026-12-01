@@ -209,7 +209,8 @@ function main() {
       district: str(r.district),
       block: str(r.block),
       village: str(r.village),
-      name: str(r.full_name),
+      // Household code only: the repository must never carry a farmer's name
+      name: `Farmer ${num(r.id)}`,
       age: num(r.age),
       caste: str(r.caste),
       gender: str(r.gender),

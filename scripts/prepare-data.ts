@@ -62,7 +62,7 @@ function main() {
       district: r.district,
       block: r.block,
       village: r.village,
-      name: r.full_name,
+      name: `Farmer ${id}`, // household code only, never the farmer's name
       age: r.age,
       caste: r.caste,
       gender: r.gender,
