@@ -6,6 +6,8 @@ import { isAboveLIB, median } from "@/lib/utils/statistics";
 import { formatNumber, formatUSD } from "@/lib/utils/formatters";
 import { LIB_COLORS, INCOME_SOURCE_COLORS, WATERFALL_COLORS, CROPS, CROP_COLORS, CROP_NAMES } from "@/lib/data/constants";
 import type { Farmer } from "@/lib/data/types";
+import { useData } from "@/providers/DataProvider";
+import { getRoundDef } from "@/lib/data/round-config";
 import WaterfallChart from "@/components/charts/WaterfallChart";
 import {
   Section,
@@ -29,6 +31,7 @@ interface Props {
  * The waterfall displays PER-CAPITA values (each farmer's income / their
  * family members, then averaged) with LIB = $830/year per capita.
  */
+/** Per-capita LIB of the 2024 baseline; the active round's own value replaces it at render time. */
 const LIB_PC_THRESHOLD = 830;
 
 /** Waterfall crop order matching original dashboard */
@@ -40,6 +43,8 @@ function pcDiv(f: Farmer): number {
 }
 
 export default function LivingIncomeSection({ data }: Props) {
+  const { activeRound } = useData();
+  const libPcThreshold = getRoundDef(activeRound)?.libPerCapitaUsd ?? LIB_PC_THRESHOLD;
   const libStats = useMemo(() => {
     if (!data.length) return null;
     const male = data.filter((f) => f.gender === "Male");
@@ -69,7 +74,7 @@ export default function LivingIncomeSection({ data }: Props) {
 
     // Income gap: per-capita LIB minus average per-capita income (all farmers)
     // This matches the waterfall gap: LIB threshold − NET income
-    const avgGap = Math.max(LIB_PC_THRESHOLD - avgAll, 0);
+    const avgGap = Math.max(libPcThreshold - avgAll, 0);
 
     // ── Waterfall: per-capita averages (farmer_value / family_size, then mean) ──
 
@@ -131,7 +136,7 @@ export default function LivingIncomeSection({ data }: Props) {
       medianBelow,
       medianAll,
       avgAll,
-      libThreshold: LIB_PC_THRESHOLD,
+      libThreshold: libPcThreshold,
       avgGap: Math.max(avgGap, 0),
       cropAvgs,
       avgOtherCrops,
@@ -141,7 +146,7 @@ export default function LivingIncomeSection({ data }: Props) {
       avgFixedCost,
       avgFnF,
     };
-  }, [data]);
+  }, [data, libPcThreshold]);
 
   const tableData: TableRow[] = useMemo(() => {
     if (!libStats) return [];

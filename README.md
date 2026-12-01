@@ -34,3 +34,8 @@ You can check out [the Next.js GitHub repository](https://github.com/vercel/next
 The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+
+## Survey rounds
+
+- `src/data/rounds/baseline/`: the 2024 baseline panel, converted by `scripts/csv-to-baseline.ts`.
+- `src/data/rounds/midline/`: the 2026 midline from Heurista (study `s_tLDtrv_QNJwG`), converted by `scripts/heurista-to-midline.ts`. Source, field mapping and limits are in `docs/MIDLINE-DATA-2026.md`.

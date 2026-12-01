@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, useCallback, useRef } from "react";
+import { useState, useMemo, useCallback, useRef, useEffect } from "react";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import {
   SlidersHorizontal,
@@ -30,6 +30,8 @@ import {
   Settings2,
 } from "lucide-react";
 import { useGeo } from "@/providers/GeoProvider";
+import { useData } from "@/providers/DataProvider";
+import { getRoundDef } from "@/lib/data/round-config";
 import {
   type LIBScenarioParams,
   type ModeledCrop,
@@ -43,6 +45,7 @@ import {
   RABI_CROPS,
   getWheatAcreageChange,
   BASELINE_YEAR,
+  type ReportedRound,
   MAX_T2_FARMERS,
   MIN_PROJECTION_YEARS,
   MAX_PROJECTION_YEARS,
@@ -54,6 +57,7 @@ import {
   generateDefaultT2Intake,
   generateDefaultT1Offboarding,
   createDefaultParams,
+  rebaseScenarioParams,
   runLIBScenario,
   loadSavedScenarios,
   saveScenario,
@@ -388,17 +392,19 @@ function ScenariosPanel({
   onLoad,
   onCompare,
   onClose,
+  anchorYear,
 }: {
   onLoad: (s: LIBScenarioParams) => void;
   onCompare: (scenarios: LIBScenarioParams[]) => void;
   onClose: () => void;
+  anchorYear: number;
 }) {
   const [saved, setSaved] = useState(() => loadSavedScenarios());
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [uploadError, setUploadError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const presets = useMemo(() => getPresetScenarios(), []);
+  const presets = useMemo(() => getPresetScenarios(6, anchorYear), [anchorYear]);
 
   // Build a combined lookup so the compare button can resolve names → params
   const allScenarios = useMemo(() => {
@@ -767,12 +773,42 @@ function TenureRampModal({
 type ScenarioMode = "builder" | "comparison";
 
 export default function LIBScenarioTool() {
-  const { geoFiltered: data } = useGeo();
+  const { geoFiltered: data, geoFilterRound } = useGeo();
+  const { activeRound, setActiveRound, getRound, rounds, loadedRounds } = useData();
   const prefersReducedMotion = useReducedMotion();
+
+  // The active survey round is the anchor: its farmers' incomes are the starting
+  // point and its survey year is the first projected-from year. Earlier rounds
+  // (the 2024 baseline when the midline is active) appear as reported years.
+  const roundDef = getRoundDef(activeRound);
+  const anchorYear = roundDef?.surveyYear ?? BASELINE_YEAR;
+  // Locked LIB anchor — when present, overrides LIB_2024/BASELINE_YEAR in the engine.
+  // Sourced from the latest Annual Lock at /lib-calculator/setup.
+  const lockedAnchor = useLatestLockedAnchor();
+
+  const reportedRounds = useMemo<ReportedRound[]>(
+    () =>
+      rounds
+        .filter((r) => r.available && loadedRounds.includes(r.id) && r.surveyYear < anchorYear)
+        .map((r) => ({
+          year: r.surveyYear,
+          label: r.label,
+          farmers: geoFilterRound(getRound(r.id).farmers),
+          // Each reported round is read against its own benchmark unless an Annual Lock governs the LIB.
+          libUsd: lockedAnchor ? undefined : r.libUsd,
+        })),
+    [rounds, loadedRounds, anchorYear, getRound, geoFilterRound, lockedAnchor],
+  );
 
   // State
   const [mode, setMode] = useState<ScenarioMode>("builder");
-  const [params, setParams] = useState<LIBScenarioParams>(() => createDefaultParams("Business as Usual"));
+  const [params, setParams] = useState<LIBScenarioParams>(() => createDefaultParams("Business as Usual", 6, anchorYear));
+
+  // Switching rounds moves the horizon, intake and offboarding years onto the new anchor and keeps every lever.
+  useEffect(() => {
+    setParams((p) => rebaseScenarioParams(p, anchorYear));
+    setComparisonScenarios([]);
+  }, [anchorYear]);
   const [showScenariosPanel, setShowScenariosPanel] = useState(false);
   const [comparisonScenarios, setComparisonScenarios] = useState<LIBScenarioParams[]>([]);
   const [panelOpen, setPanelOpen] = useState(false);
@@ -784,18 +820,21 @@ export default function LIBScenarioTool() {
 
   // Dynamic years derived from projectionYears
   const modelYears = useMemo(
-    () => generateYears(params.projectionYears ?? 6),
-    [params.projectionYears]
+    () => generateYears(params.projectionYears ?? 6, anchorYear),
+    [params.projectionYears, anchorYear]
   );
 
-  // Locked LIB anchor — when present, overrides LIB_2024/BASELINE_YEAR in the engine.
-  // Sourced from the latest Annual Lock at /lib-calculator/setup.
-  const lockedAnchor = useLatestLockedAnchor();
-
-  // Merge the locked anchor into params so it flows through to the engine.
+  // Without an Annual Lock the round's own benchmark anchors the LIB (2024: $4,933.5;
+  // 2026 midline: Heurista's provisional $5,996.5 for a six-person household).
   const paramsWithLock = useMemo<LIBScenarioParams>(
-    () => ({ ...params, lockedAnchor }),
-    [params, lockedAnchor],
+    () => ({
+      ...params,
+      anchorYear,
+      reportedRounds,
+      reportedYears: [anchorYear, ...reportedRounds.map((r) => r.year)],
+      lockedAnchor: lockedAnchor ?? (roundDef ? { year: roundDef.surveyYear, lib: roundDef.libUsd } : undefined),
+    }),
+    [params, lockedAnchor, anchorYear, reportedRounds, roundDef],
   );
 
   // Run the scenario
@@ -811,9 +850,9 @@ export default function LIBScenarioTool() {
   }, []);
 
   const resetAll = useCallback(() => {
-    const p = createDefaultParams(params.name, params.projectionYears ?? 6);
+    const p = createDefaultParams(params.name, params.projectionYears ?? 6, anchorYear);
     setParams(p);
-  }, [params.name, params.projectionYears]);
+  }, [params.name, params.projectionYears, anchorYear]);
 
   const handleSave = useCallback(() => {
     let toSave = params;
@@ -842,12 +881,12 @@ export default function LIBScenarioTool() {
   }, [params, result]);
 
   const handleLoad = useCallback((s: LIBScenarioParams) => {
-    setParams(s);
+    setParams(rebaseScenarioParams(s, anchorYear));
     setShowScenariosPanel(false);
-  }, []);
+  }, [anchorYear]);
 
   const hasChanges = useMemo(() => {
-    const defaults = createDefaultParams("", params.projectionYears ?? 6);
+    const defaults = createDefaultParams("", params.projectionYears ?? 6, anchorYear);
     return JSON.stringify(params.crops) !== JSON.stringify(defaults.crops) ||
       params.otherOnFarmChange !== 0 ||
       params.offFarmChange !== 0 ||
@@ -945,10 +984,10 @@ export default function LIBScenarioTool() {
     if (params.otherOnFarmChange !== 0) count++;
     if (params.offFarmChange !== 0) count++;
     if (!params.includeT1Legacy) count++;
-    const defaults = createDefaultParams("", params.projectionYears ?? 6);
+    const defaults = createDefaultParams("", params.projectionYears ?? 6, anchorYear);
     if (JSON.stringify(params.t2YearlyIntake) !== JSON.stringify(defaults.t2YearlyIntake)) count++;
     return count;
-  }, [params]);
+  }, [params, anchorYear]);
 
   return (
     <div className="flex flex-col h-full overflow-hidden">
@@ -991,6 +1030,41 @@ export default function LIBScenarioTool() {
             })}
           </div>
 
+          {/* Anchor survey round: which round's incomes the projection starts from */}
+          <div
+            role="group"
+            aria-label="Anchor survey round"
+            className="flex items-center gap-0.5 p-0.5 rounded-md"
+            style={{ background: "var(--card-bg)", border: "1px solid var(--card-border)" }}
+            title="Survey round the projection starts from. Earlier rounds are shown as reported years."
+          >
+            {rounds.filter((r) => r.available && loadedRounds.includes(r.id)).map((r) => {
+              const isActive = activeRound === r.id;
+              return (
+                <button
+                  key={r.id}
+                  onClick={() => setActiveRound(r.id)}
+                  aria-pressed={isActive}
+                  aria-label={`Project from the ${r.label} ${r.surveyYear} survey`}
+                  title={`Project from the ${r.label} ${r.surveyYear} survey${r.libProvisional ? " (provisional benchmark)" : ""}`}
+                  className="px-2 py-0.5 rounded text-[10px] font-semibold transition-colors"
+                  style={{
+                    color: isActive ? r.color : "var(--text-tertiary)",
+                    background: isActive ? `${r.color}1a` : "transparent",
+                    border: `1px solid ${isActive ? `${r.color}55` : "transparent"}`,
+                  }}
+                >
+                  {r.label} {r.surveyYear}
+                </button>
+              );
+            })}
+          </div>
+          <span className="text-[9px] text-[var(--text-tertiary)]">
+            Projecting from {roundDef?.label ?? "Baseline"} {anchorYear} · {data.length.toLocaleString()} surveyed households
+            {reportedRounds.length > 0 ? ` · ${reportedRounds.map((r) => `${r.label} ${r.year}`).join(", ")} reported` : ""}
+            {roundDef?.libProvisional && !lockedAnchor ? " · provisional 2026 benchmark" : ""}
+          </span>
+
           {/* scenario name is prompted on save / download — no persistent input */}
 
           {/* Projection horizon + year slider */}
@@ -999,14 +1073,14 @@ export default function LIBScenarioTool() {
               value={params.projectionYears ?? 6}
               onChange={(e) => {
                 const newYrs = Number(e.target.value);
-                const newModelYears = generateYears(newYrs);
+                const newModelYears = generateYears(newYrs, anchorYear);
                 const newTarget = newModelYears[newModelYears.length - 1];
                 setParams((p) => ({
                   ...p,
                   projectionYears: newYrs,
                   targetYear: newTarget,
-                  t2YearlyIntake: generateDefaultT2Intake(newYrs),
-                  t1Offboarding: generateDefaultT1Offboarding(newYrs),
+                  t2YearlyIntake: generateDefaultT2Intake(newYrs, anchorYear),
+                  t1Offboarding: generateDefaultT1Offboarding(newYrs, anchorYear),
                 }));
               }}
               className="px-1 py-0.5 rounded text-[9px] font-mono font-bold outline-none cursor-pointer"
@@ -1018,7 +1092,7 @@ export default function LIBScenarioTool() {
             >
               {Array.from({ length: MAX_PROJECTION_YEARS - MIN_PROJECTION_YEARS + 1 }, (_, i) => MIN_PROJECTION_YEARS + i).map((n) => (
                 <option key={n} value={n}>
-                  {n}yr → {BASELINE_YEAR + n}
+                  {n}yr → {anchorYear + n}
                 </option>
               ))}
             </select>
@@ -1087,6 +1161,7 @@ export default function LIBScenarioTool() {
         {mode === "builder" && showScenariosPanel && (
           <div className="shrink-0 px-4 pt-2">
             <ScenariosPanel
+              anchorYear={anchorYear}
               onLoad={handleLoad}
               onCompare={(scenarios) => { setComparisonScenarios(scenarios); setMode("comparison"); setShowScenariosPanel(false); }}
               onClose={() => setShowScenariosPanel(false)}
@@ -1099,9 +1174,12 @@ export default function LIBScenarioTool() {
       {mode === "comparison" && (
         <ComparisonPanel
           farmers={data}
-          initialScenarios={comparisonScenarios.length >= 2 ? comparisonScenarios : getPresetScenarios(params.projectionYears ?? 6)}
+          initialScenarios={comparisonScenarios.length >= 2 ? comparisonScenarios : getPresetScenarios(params.projectionYears ?? 6, anchorYear)}
           targetYear={params.targetYear}
           projectionYears={params.projectionYears ?? 6}
+          anchorYear={anchorYear}
+          reportedRounds={reportedRounds}
+          lockedAnchor={paramsWithLock.lockedAnchor}
           onBack={() => setMode("builder")}
         />
       )}
@@ -1223,7 +1301,7 @@ export default function LIBScenarioTool() {
                         tick={(props: Record<string, unknown>) => {
                           const { x, y, payload } = props as { x: number; y: number; payload: { value: string } };
                           const yr = Number(payload.value);
-                          const isRep = params.reportedYears?.includes(yr);
+                          const isRep = paramsWithLock.reportedYears?.includes(yr);
                           return (
                             <text x={x as number} y={(y as number) + 12} textAnchor="middle" fontSize={10} fill={isRep ? "var(--text-primary)" : "var(--text-tertiary)"} fontWeight={isRep ? 700 : 400}>
                               {payload.value}{isRep ? "" : "*"}
@@ -1677,7 +1755,7 @@ export default function LIBScenarioTool() {
                             gridTemplateColumns: `repeat(${Math.min(modelYears.length - 1, 3)}, minmax(0, 1fr))`,
                           }}
                         >
-                          {modelYears.filter((y) => y > BASELINE_YEAR).map((year) => (
+                          {modelYears.filter((y) => y > anchorYear).map((year) => (
                             <div key={year} className="space-y-0.5">
                               <label className="text-[9px] text-[var(--text-tertiary)] font-mono">{year}</label>
                               <input
@@ -1724,7 +1802,7 @@ export default function LIBScenarioTool() {
                               gridTemplateColumns: `repeat(${Math.min(modelYears.length - 1, 3)}, minmax(0, 1fr))`,
                             }}
                           >
-                            {modelYears.filter((y) => y > BASELINE_YEAR).map((year) => (
+                            {modelYears.filter((y) => y > anchorYear).map((year) => (
                               <div key={year} className="space-y-0.5">
                                 <label className="text-[9px] text-[var(--text-tertiary)] font-mono">{year}</label>
                                 <input
@@ -1814,7 +1892,7 @@ export default function LIBScenarioTool() {
                   This tool calculates the <strong className="text-[var(--text-primary)]">Mint Segment Living Income KPI</strong> across the full supply shed —
                   23,875 T1 program farmers (a fixed total; the offboarding plan moves farmers to Legacy status within it), up to 10,000 T2 farmers,
                   and the non-program supply shed population (modeled from control group data). The KPI = % of total supply shed at or above the inflation-adjusted LIB.
-                  Reported years show actual calculated KPIs; projected years run scenarios forward from the most recent reported year.
+                  Reported years show actual calculated KPIs from the survey rounds (the 2024 baseline and, once selected, the 2026 Heurista midline); projected years run scenarios forward from the anchor round chosen in the header.
                   The LIB inflates by CPI only, matching the Annual Lock basis per Mars KPI guidance.
                 </p>
 

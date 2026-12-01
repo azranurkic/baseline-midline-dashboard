@@ -8,6 +8,7 @@ import IncomeSection from "@/components/dashboard/IncomeSection";
 import CropsSection from "@/components/dashboard/CropsSection";
 import WomenSection from "@/components/dashboard/WomenSection";
 import SustainabilitySection from "@/components/dashboard/SustainabilitySection";
+import MidlineSection from "@/components/dashboard/MidlineSection";
 import OverviewSection from "@/components/dashboard/OverviewSection";
 import OverviewComparative from "@/components/dashboard/comparative/OverviewComparative";
 import IncomeComparative from "@/components/dashboard/comparative/IncomeComparative";
@@ -21,11 +22,11 @@ import { useDashboardLayout } from "@/providers/DashboardLayoutProvider";
 import { formatNumber } from "@/lib/utils/formatters";
 import { isAboveLIB } from "@/lib/utils/statistics";
 import Link from "next/link";
-import { MapPin, BarChart3, ChevronLeft, ChevronRight, BrainCircuit, ArrowRight, DollarSign, Wheat, Heart, Leaf, GitCompareArrows } from "lucide-react";
+import { MapPin, BarChart3, ChevronLeft, ChevronRight, BrainCircuit, ArrowRight, DollarSign, Wheat, Heart, Leaf, GitCompareArrows, Target } from "lucide-react";
 
 export default function DashboardPage() {
-  const { loading } = useData();
-  const { geoFiltered, selection } = useGeo();
+  const { loading, getRound } = useData();
+  const { geoFiltered, geoFilterRound, selection } = useGeo();
   const { panelOpen, togglePanel, panelWidth, viewMode, activeSection, setActiveSection } = useDashboardLayout();
 
   const locationLabel =
@@ -112,6 +113,7 @@ export default function DashboardPage() {
                 { id: "crops", icon: <Wheat size={13} />, label: "Crops" },
                 { id: "women", icon: <Heart size={13} />, label: "Women" },
                 { id: "sustainability", icon: <Leaf size={13} />, label: "Sustain." },
+                { id: "midline", icon: <Target size={13} />, label: "Midline 2026" },
               ].map((tab) => (
                 <div
                   key={tab.id}
@@ -248,6 +250,7 @@ export default function DashboardPage() {
                   {activeSection === "crops" && <CropsComparative data={geoFiltered} />}
                   {activeSection === "women" && <WomenComparative data={geoFiltered} />}
                   {activeSection === "sustainability" && <SustainabilityComparative data={geoFiltered} />}
+                  {activeSection === "midline" && <MidlineSection data={geoFilterRound(getRound("midline").farmers)} />}
                 </>
               ) : (
                 <>
@@ -256,6 +259,7 @@ export default function DashboardPage() {
                   {activeSection === "crops" && <CropsSection data={geoFiltered} />}
                   {activeSection === "women" && <WomenSection data={geoFiltered} />}
                   {activeSection === "sustainability" && <SustainabilitySection data={geoFiltered} />}
+                  {activeSection === "midline" && <MidlineSection data={geoFilterRound(getRound("midline").farmers)} />}
                 </>
               )}
             </div>

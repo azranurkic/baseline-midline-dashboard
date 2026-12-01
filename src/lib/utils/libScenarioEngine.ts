@@ -85,10 +85,11 @@ export type ModelYear = number;
 export const MIN_PROJECTION_YEARS = 1;
 export const MAX_PROJECTION_YEARS = 15;
 
-/** Generate an array of years from baseline to baseline + count */
-export function generateYears(projectionYears: number): number[] {
+/** Generate an array of years from the anchor year (the survey round the
+ *  projection starts from) to anchor + count. Defaults to the 2024 baseline. */
+export function generateYears(projectionYears: number, anchorYear: number = BASELINE_YEAR): number[] {
   const clamped = Math.max(MIN_PROJECTION_YEARS, Math.min(MAX_PROJECTION_YEARS, projectionYears));
-  return Array.from({ length: clamped + 1 }, (_, i) => BASELINE_YEAR + i);
+  return Array.from({ length: clamped + 1 }, (_, i) => anchorYear + i);
 }
 
 /** Crops modeled in the tool */
@@ -181,23 +182,23 @@ export const DEFAULT_T2_INTAKE: Record<number, number> = {
 
 /** Generate default T2 intake for a given number of projection years.
  *  Distributes MAX_T2_FARMERS evenly, with remainder in early years. */
-export function generateDefaultT2Intake(projectionYears: number): Record<number, number> {
+export function generateDefaultT2Intake(projectionYears: number, anchorYear: number = BASELINE_YEAR): Record<number, number> {
   const count = Math.max(1, projectionYears);
   const base = Math.floor(MAX_T2_FARMERS / count);
   let rem = MAX_T2_FARMERS - base * count;
   const intake: Record<number, number> = {};
   for (let i = 1; i <= projectionYears; i++) {
-    intake[BASELINE_YEAR + i] = base + (rem > 0 ? 1 : 0);
+    intake[anchorYear + i] = base + (rem > 0 ? 1 : 0);
     if (rem > 0) rem--;
   }
   return intake;
 }
 
 /** Generate default T1 offboarding schedule — all zeros (user fills in the plan). */
-export function generateDefaultT1Offboarding(projectionYears: number): Record<number, number> {
+export function generateDefaultT1Offboarding(projectionYears: number, anchorYear: number = BASELINE_YEAR): Record<number, number> {
   const offboarding: Record<number, number> = {};
   for (let i = 1; i <= projectionYears; i++) {
-    offboarding[BASELINE_YEAR + i] = 0; // default: no offboarding (user fills in)
+    offboarding[anchorYear + i] = 0; // default: no offboarding (user fills in)
   }
   return offboarding;
 }
@@ -287,6 +288,20 @@ export interface LIBScenarioParams {
   /** Locked LIB anchor from the Annual Lock. When present, replaces LIB_2024/BASELINE_YEAR
    *  as the inflation anchor — LIB for any year is computed by inflating from this point. */
   lockedAnchor?: LockedAnchor;
+  /** Calendar year the input farmers' incomes describe: the most recent survey round.
+   *  Projections run forward from here; defaults to the 2024 baseline. */
+  anchorYear?: number;
+  /** Earlier survey rounds, shown as reported years before the anchor (e.g. the 2024
+   *  baseline when the tool is anchored on the 2026 midline). Levers never touch them. */
+  reportedRounds?: ReportedRound[];
+}
+
+export interface ReportedRound {
+  year: number;
+  label: string;
+  farmers: Farmer[];
+  /** The benchmark that round was measured against. Used only when no Annual Lock governs the LIB. */
+  libUsd?: number;
 }
 
 export interface YearlyResult {
@@ -541,13 +556,13 @@ export function getLIBForYear(
  * Compute the base inflation multiplier from baseline to a given year.
  * Uses component-based indices when available.
  */
-function getBaseInflation(year: number, yearlyIndices?: YearlyIndexRates): number {
+function getBaseInflation(year: number, yearlyIndices?: YearlyIndexRates, anchorYear: number = BASELINE_YEAR): number {
   if (!yearlyIndices) {
-    const blended = getLIBInflationRate(BASELINE_YEAR, undefined);
-    return Math.pow(1 + blended, year - BASELINE_YEAR);
+    const blended = getLIBInflationRate(anchorYear, undefined);
+    return Math.pow(1 + blended, year - anchorYear);
   }
   let factor = 1;
-  for (let y = BASELINE_YEAR + 1; y <= year; y++) {
+  for (let y = anchorYear + 1; y <= year; y++) {
     factor *= 1 + getLIBInflationRate(y, yearlyIndices);
   }
   return factor;
@@ -566,10 +581,11 @@ function projectFarmerIncome(
   year: number,
   cohortJoinYear?: number
 ): number {
-  const yearsInProgram = cohortJoinYear != null ? year - cohortJoinYear : year - BASELINE_YEAR;
+  const anchorYear = params.anchorYear ?? BASELINE_YEAR;
+  const yearsInProgram = cohortJoinYear != null ? year - cohortJoinYear : year - anchorYear;
 
   // Baseline inflation: all incomes grow at LIB rate so status quo holds steady.
-  const baseInflation = getBaseInflation(year, params.yearlyIndices);
+  const baseInflation = getBaseInflation(year, params.yearlyIndices, anchorYear);
 
   let totalIncome = 0;
 
@@ -642,6 +658,7 @@ export function runLIBScenario(
 ): LIBScenarioResult {
   // Wheat carries no intervention levers — its acreage is derived from the Rabi land balance
   const params = normalizeScenarioParams(rawParams);
+  const anchorYear = params.anchorYear ?? BASELINE_YEAR;
 
   const allBaselines = farmers
     .map(extractBaseline)
@@ -660,17 +677,17 @@ export function runLIBScenario(
   // Supply shed params with defaults for backward compat
   const supplyShEdPop = params.supplyShEdPopulation ?? DEFAULT_SUPPLY_SHED_POPULATION;
   const extrapRate = params.extrapolationRate ?? DEFAULT_EXTRAPOLATION_RATE;
-  const reportedYears = new Set(params.reportedYears ?? [BASELINE_YEAR]);
+  const reportedYears = new Set(params.reportedYears ?? [anchorYear]);
 
-  // Baseline stats (2024)
-  const baselineLIB = getLIBForYear(BASELINE_YEAR, params.yearlyIndices, params.lockedAnchor);
+  // Anchor-year stats (2024 baseline, or the latest survey round)
+  const baselineLIB = getLIBForYear(anchorYear, params.yearlyIndices, params.lockedAnchor);
   const t1SampleAbove2024 = t1Active.filter((f) => f.totalNetIncome > baselineLIB).length;
   const baselineAbove = Math.round(t1SampleAbove2024 * t1ScaleFactor);
 
-  const modelYears = generateYears(params.projectionYears ?? 6);
+  const modelYears = generateYears(params.projectionYears ?? 6, anchorYear);
 
   // T2 cohort schedule
-  const t2CohortSchedule = buildT2Cohorts(t2Base, params.t2YearlyIntake, modelYears);
+  const t2CohortSchedule = buildT2Cohorts(t2Base, params.t2YearlyIntake, modelYears, anchorYear);
 
   // T1 offboarding schedule: cumulative count of offboarded T1 farmers by year
   const offboarding = params.t1Offboarding ?? {};
@@ -689,7 +706,7 @@ export function runLIBScenario(
   for (const year of modelYears) {
     const lib = getLIBForYear(year, params.yearlyIndices, params.lockedAnchor);
     const isReported = reportedYears.has(year);
-    const baseInflation = getBaseInflation(year, params.yearlyIndices);
+    const baseInflation = getBaseInflation(year, params.yearlyIndices, anchorYear);
 
     // ── T1 offboarding: reduce active T1, grow Legacy — total stays anchored
     //    at PROGRAM_T1_FARMERS. The plan only applies when includeT1Legacy is on. ──
@@ -753,7 +770,7 @@ export function runLIBScenario(
 
     // Baseline year: no T2 cohort exists yet, but the line should start at the
     // T2 survey baseline rather than 0 (display stats only — counts stay 0).
-    const t2BaselineSurveyStats = year === BASELINE_YEAR && t2Incomes.length === 0 && t2Base.length > 0
+    const t2BaselineSurveyStats = year === anchorYear && t2Incomes.length === 0 && t2Base.length > 0
       ? (() => {
           const incomes = t2Base.map((f) => f.totalNetIncome);
           const above = incomes.filter((inc) => inc > lib).length;
@@ -771,7 +788,7 @@ export function runLIBScenario(
     // T2 "moved above": only count those who were below LIB in the *previous* year
     // and are now above. New entrants who were already above don't count.
     let t2Moved = 0;
-    if (year > BASELINE_YEAR) {
+    if (year > anchorYear) {
       const prevLib = getLIBForYear(year - 1, params.yearlyIndices, params.lockedAnchor);
       for (const [joinYear, cohortFarmers] of Object.entries(t2CohortSchedule)) {
         const jy = Number(joinYear);
@@ -899,6 +916,22 @@ export function runLIBScenario(
     yearlyResults.push(result);
   }
 
+  // ── Earlier survey rounds: actual KPIs, no levers, shown before the anchor year ──
+  for (const round of [...(params.reportedRounds ?? [])].sort((a, b) => b.year - a.year)) {
+    if (round.year >= anchorYear) continue;
+    const actual = runLIBScenario(round.farmers, {
+      ...params,
+      anchorYear: round.year,
+      reportedRounds: undefined,
+      reportedYears: [round.year],
+      projectionYears: 1,
+      t2YearlyIntake: {},
+      t1Offboarding: {},
+      lockedAnchor: round.libUsd != null ? { year: round.year, lib: round.libUsd } : params.lockedAnchor,
+    }).yearlyResults[0];
+    if (actual) yearlyResults.unshift({ ...actual, isReported: true });
+  }
+
   // ── Crop contributions (for target year, T1 only for simplicity) ──
   const cropContributions = computeCropContributions(t1Active, params);
 
@@ -932,7 +965,8 @@ export function runLIBScenario(
 function buildT2Cohorts(
   t2Base: FarmerBaseline[],
   intake: Record<number, number>,
-  modelYears?: number[]
+  modelYears?: number[],
+  anchorYear: number = BASELINE_YEAR
 ): Record<number, FarmerBaseline[]> {
   if (t2Base.length === 0) return {};
 
@@ -941,7 +975,7 @@ function buildT2Cohorts(
   const yearsToUse = modelYears ?? [...YEARS];
 
   for (const year of yearsToUse) {
-    if (year === BASELINE_YEAR) continue; // T2 cohorts start from 2025
+    if (year === anchorYear) continue; // T2 cohorts start the year after the anchor round
     const count = intake[year] ?? 0;
     if (count === 0 || totalAssigned >= MAX_T2_FARMERS) {
       cohorts[year] = [];
@@ -1073,9 +1107,28 @@ export function balanceRabiAcreage(
   return result;
 }
 
+/** Move a scenario's year-keyed schedules and target year onto another anchor year,
+ *  keeping every lever. A scenario saved under the 2024 baseline then loads cleanly
+ *  when the tool is anchored on the 2026 midline. */
+export function rebaseScenarioParams(scenario: LIBScenarioParams, anchorYear: number): LIBScenarioParams {
+  const from = scenario.anchorYear ?? BASELINE_YEAR;
+  if (from === anchorYear) return scenario;
+  const shift = anchorYear - from;
+  const rekey = (m: Record<number, number> | undefined) =>
+    Object.fromEntries(Object.entries(m ?? {}).map(([y, v]) => [Number(y) + shift, v])) as Record<number, number>;
+  return {
+    ...scenario,
+    anchorYear,
+    targetYear: scenario.targetYear + shift,
+    t2YearlyIntake: rekey(scenario.t2YearlyIntake),
+    t1Offboarding: rekey(scenario.t1Offboarding),
+    reportedYears: [anchorYear],
+  };
+}
+
 // ─── Default / Empty Params ───────────────────────────────────────────────────
 
-export function createDefaultParams(name = "Untitled Scenario", projectionYears = 6): LIBScenarioParams {
+export function createDefaultParams(name = "Untitled Scenario", projectionYears = 6, anchorYear: number = BASELINE_YEAR): LIBScenarioParams {
   const crops = {} as Record<ModeledCrop, CropLever>;
   for (const crop of MODELED_CROPS) {
     crops[crop] = { yieldChange: 0, priceChange: 0, costChange: 0, acreageChange: 0 };
@@ -1086,23 +1139,24 @@ export function createDefaultParams(name = "Untitled Scenario", projectionYears 
     crops,
     otherOnFarmChange: 0,
     offFarmChange: 0,
-    t2YearlyIntake: projectionYears === 6 ? { ...DEFAULT_T2_INTAKE } : generateDefaultT2Intake(projectionYears),
+    t2YearlyIntake: projectionYears === 6 && anchorYear === BASELINE_YEAR ? { ...DEFAULT_T2_INTAKE } : generateDefaultT2Intake(projectionYears, anchorYear),
     includeT1Legacy: true,  // now on by default since legacy is part of supply shed
-    targetYear: BASELINE_YEAR + projectionYears,
+    targetYear: anchorYear + projectionYears,
     projectionYears,
     leverMode: "percentage",
     supplyShEdPopulation: DEFAULT_SUPPLY_SHED_POPULATION,
     extrapolationRate: DEFAULT_EXTRAPOLATION_RATE,
-    t1Offboarding: generateDefaultT1Offboarding(projectionYears),
-    reportedYears: [BASELINE_YEAR],
+    t1Offboarding: generateDefaultT1Offboarding(projectionYears, anchorYear),
+    reportedYears: [anchorYear],
+    anchorYear,
   };
 }
 
 // ─── Preset Example Scenarios ─────────────────────────────────────────────────
 
 /** Three starter scenarios that illustrate different strategic approaches. */
-export function getPresetScenarios(projectionYears = 6): LIBScenarioParams[] {
-  const base = (name: string) => createDefaultParams(name, projectionYears);
+export function getPresetScenarios(projectionYears = 6, anchorYear: number = BASELINE_YEAR): LIBScenarioParams[] {
+  const base = (name: string) => createDefaultParams(name, projectionYears, anchorYear);
 
   // 1. Business as Usual — no lever changes; shows the natural trajectory
   const bau = base("Business as Usual");
@@ -1114,7 +1168,7 @@ export function getPresetScenarios(projectionYears = 6): LIBScenarioParams[] {
   t2.crops.potato = { yieldChange: 10, priceChange: 10, costChange: -5, acreageChange: 0  };
   t2.crops.mustard = { yieldChange: 5, priceChange: 5,  costChange: 0,  acreageChange: 0  };
   // Bigger T2 cohorts each year
-  const t2Intake = generateDefaultT2Intake(projectionYears);
+  const t2Intake = generateDefaultT2Intake(projectionYears, anchorYear);
   for (const yr of Object.keys(t2Intake)) t2Intake[Number(yr)] = 3000;
   t2.t2YearlyIntake = t2Intake;
   t2.otherOnFarmChange = 10;
@@ -1291,7 +1345,8 @@ export function downloadScenarioExcel(
   wb.creator = "Shubh Samriddhi LIB Scenario Tool";
   wb.created = new Date();
 
-  const intakeYears = generateYears(scenario.projectionYears ?? 6).filter((y) => y > BASELINE_YEAR);
+  const anchorYear = scenario.anchorYear ?? BASELINE_YEAR;
+  const intakeYears = generateYears(scenario.projectionYears ?? 6, anchorYear).filter((y) => y > anchorYear);
   const intakeTotal = Object.values(scenario.t2YearlyIntake).reduce((a, b) => a + b, 0);
   const exportDate = new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
 
@@ -1377,7 +1432,7 @@ export function downloadScenarioExcel(
     // Baseline comparison row
     ws1.mergeCells(r, 1, r, 8);
     const baseLine = ws1.getCell(r, 1);
-    baseLine.value = `Baseline (${BASELINE_YEAR}): ${result.baselinePctAboveLIB.toFixed(1)}% above LIB • ${result.baselineTotalFarmers.toLocaleString()} farmers • LIB benchmark $${Math.round(result.yearlyResults[0]?.lib ?? LIB_2024).toLocaleString()} → $${Math.round(summary.lib).toLocaleString()} (${scenario.targetYear})`;
+    baseLine.value = `Anchor round (${anchorYear}): ${result.baselinePctAboveLIB.toFixed(1)}% above LIB • ${result.baselineTotalFarmers.toLocaleString()} farmers • LIB benchmark $${Math.round(result.yearlyResults[0]?.lib ?? LIB_2024).toLocaleString()} → $${Math.round(summary.lib).toLocaleString()} (${scenario.targetYear})`;
     baseLine.font = mutedFont;
     baseLine.alignment = { horizontal: "center" };
     r++;
@@ -1391,7 +1446,8 @@ export function downloadScenarioExcel(
   addTableHeaderRow(ws1, r, ["Setting", "Value"]);
   r++;
   const settings: [string, string | number][] = [
-    ["Projection Horizon", `${scenario.projectionYears ?? 6} years (${BASELINE_YEAR}–${scenario.targetYear})`],
+    ["Projection Horizon", `${scenario.projectionYears ?? 6} years (${anchorYear}–${scenario.targetYear})`],
+    ["Anchor Survey Round", anchorYear === BASELINE_YEAR ? "2024 baseline" : `${anchorYear} survey (Heurista midline)`],
     ["Target Year", scenario.targetYear],
     ["T1 Program Farmers (fixed total)", PROGRAM_T1_FARMERS.toLocaleString()],
     ["T1 Offboarding Plan", scenario.includeT1Legacy ? "✓ Enabled" : "✗ Disabled"],
@@ -1747,13 +1803,14 @@ function validateScenarioParams(raw: Record<string, unknown>): LIBScenarioParams
   }
 
   const projYears = clamp(Number(raw.projectionYears) || 6, MIN_PROJECTION_YEARS, MAX_PROJECTION_YEARS);
-  const validYears = generateYears(projYears);
+  const anchorYear = clamp(Number(raw.anchorYear) || BASELINE_YEAR, 2000, 2100);
+  const validYears = generateYears(projYears, anchorYear);
 
-  const t2YearlyIntake = { ...generateDefaultT2Intake(projYears) };
+  const t2YearlyIntake = { ...generateDefaultT2Intake(projYears, anchorYear) };
   if (raw.t2YearlyIntake && typeof raw.t2YearlyIntake === "object") {
     for (const [yr, val] of Object.entries(raw.t2YearlyIntake as Record<string, unknown>)) {
       const yearNum = Number(yr);
-      if (validYears.includes(yearNum) && yearNum > BASELINE_YEAR) {
+      if (validYears.includes(yearNum) && yearNum > anchorYear) {
         t2YearlyIntake[yearNum] = clamp(Number(val) || 0, 0, MAX_T2_FARMERS);
       }
     }
@@ -1762,24 +1819,25 @@ function validateScenarioParams(raw: Record<string, unknown>): LIBScenarioParams
   const rawTarget = Number(raw.targetYear);
   const targetYear = validYears.includes(rawTarget)
     ? rawTarget
-    : BASELINE_YEAR + projYears;
+    : anchorYear + projYears;
 
   // Sanitize structured fields — imported files can carry anything
-  const t1Offboarding = generateDefaultT1Offboarding(projYears);
+  const t1Offboarding = generateDefaultT1Offboarding(projYears, anchorYear);
   if (raw.t1Offboarding && typeof raw.t1Offboarding === "object" && !Array.isArray(raw.t1Offboarding)) {
     for (const [yr, val] of Object.entries(raw.t1Offboarding as Record<string, unknown>)) {
       const yearNum = Number(yr);
-      if (validYears.includes(yearNum) && yearNum > BASELINE_YEAR) {
+      if (validYears.includes(yearNum) && yearNum > anchorYear) {
         t1Offboarding[yearNum] = clamp(Number(val) || 0, 0, PROGRAM_T1_FARMERS);
       }
     }
   }
   const reportedYears = Array.isArray(raw.reportedYears)
     ? (raw.reportedYears as unknown[]).map(Number).filter((y) => validYears.includes(y))
-    : [BASELINE_YEAR];
+    : [anchorYear];
 
   return {
     name: raw.name as string,
+    anchorYear,
     crops,
     otherOnFarmChange: clamp((Number(raw.otherOnFarmChange) || 0) + (Number(raw.livestockChange) || 0), -50, 100),
     offFarmChange: clamp(Number(raw.offFarmChange) || 0, -50, 100),
@@ -1816,7 +1874,7 @@ export function downloadComparisonExcel(
   const bau = results.find((r) => r.params.name === "Business as Usual");
   const targetYear = results[0]?.params.targetYear ?? 2030;
   const projYears = results[0]?.params.projectionYears ?? 6;
-  const years = generateYears(projYears);
+  const years = generateYears(projYears, results[0]?.params.anchorYear ?? BASELINE_YEAR);
   const scenarioNames = results.map((r) => r.params.name);
   const totalCols = 1 + scenarioNames.length; // metric col + one per scenario
 
@@ -1988,7 +2046,8 @@ export function downloadComparisonExcel(
   r3++;
   addSectionHeader(ws3, r3, "T2 INTAKE SCHEDULE", totalCols);
   r3++;
-  const intakeYears = years.filter((y) => y > BASELINE_YEAR);
+  const comparisonAnchor = results[0]?.params.anchorYear ?? BASELINE_YEAR;
+  const intakeYears = years.filter((y) => y > comparisonAnchor);
   for (const yr of intakeYears) {
     const vals: (string | number)[] = [yr.toString()];
     for (const sr of results) vals.push((sr.params.t2YearlyIntake[yr] ?? 0).toLocaleString());
