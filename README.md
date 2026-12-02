@@ -39,3 +39,7 @@ Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/bui
 
 - `src/data/rounds/baseline/`: the 2024 baseline panel, converted by `scripts/csv-to-baseline.ts`.
 - `src/data/rounds/midline/`: the 2026 midline from Heurista (study `s_tLDtrv_QNJwG`), converted by `scripts/heurista-to-midline.ts`. Source, field mapping and limits are in `docs/MIDLINE-DATA-2026.md`.
+
+## Logins
+
+Dashboard users come from two Vercel settings, both comma-separated `user:password` lists: `AUTH_USERS` (the original list) and `AUTH_USERS_EXTRA` (further logins added later, such as the partner login created on 2 December 2026). A username that starts with `admin` gets the admin role; every other user is a viewer. `SESSION_SECRET` must be set on every project; without it the app falls back to a published default.
