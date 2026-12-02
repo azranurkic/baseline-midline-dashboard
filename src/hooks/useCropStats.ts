@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useMemo } from "react";
 import { useGeo } from "@/providers/GeoProvider";
+import { useData } from "@/providers/DataProvider";
 import { loadCropData } from "@/lib/data/loader";
 import { CROPS, CROP_NAMES, CROP_COLORS } from "@/lib/data/constants";
 import type { CropRecord } from "@/lib/data/types";
@@ -45,17 +46,18 @@ export function useCropStats(): {
   loading: boolean;
 } {
   const { geoFiltered } = useGeo();
+  const { activeRound } = useData();
   const [allCropRecords, setAllCropRecords] = useState<Map<string, CropRecord[]>>(new Map());
   const [loading, setLoading] = useState(true);
 
-  // Load all crop files once on mount
+  // Load the active round's crop files (they are cached per round by the loader)
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
 
     Promise.all(
       CROPS.map(async (crop) => {
-        const records = await loadCropData(crop);
+        const records = await loadCropData(crop, activeRound);
         return [crop, records] as [string, CropRecord[]];
       })
     )
@@ -75,7 +77,7 @@ export function useCropStats(): {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [activeRound]);
 
   // Build per-farmer yield/acre map from ALL crop records (not filtered)
   // This is keyed by farmer ID and gives the weighted avg yield/acre

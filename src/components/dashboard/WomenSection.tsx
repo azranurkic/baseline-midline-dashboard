@@ -9,9 +9,11 @@ import BentoGrid from "@/components/layout/BentoGrid";
 import { Heart, Users, Briefcase, Clock } from "lucide-react";
 import { mean } from "@/lib/utils/statistics";
 import { formatNumber } from "@/lib/utils/formatters";
-import { womenQuestionLabels } from "@/lib/data/constants";
+import { womenQuestionLabels, PROJECT_COLORS, PROJECT_SHORT } from "@/lib/data/constants";
 import { useData } from "@/providers/DataProvider";
-import type { Farmer } from "@/lib/data/types";
+import { useMidlineExtras } from "@/hooks/useMidlineExtras";
+import { MiniGroupedBarChart, MiniColorBarChart } from "./analytics/shared";
+import type { Farmer, MidlineExtras } from "@/lib/data/types";
 
 /** Interactive bar chart for daily hours with hover tooltip */
 function HoursBarChart({ data }: { data: { name: string; hours: number; color: string }[] }) {
@@ -149,22 +151,67 @@ export default function WomenSection({ data }: { data: Farmer[] }) {
   const { activeRound } = useData();
   const questionLabels = womenQuestionLabels(activeRound);
   // KPIs
+  // Rates are over the households where an adult woman answered the module
+  // (287 baseline and 228 midline households have no module), never over everyone.
   const kpis = useMemo(() => {
     if (!data.length) return null;
-    const avgEmpowerment = mean(data.map((f) => f.womenEmpowerment));
-    const contributors = data.filter((f) => f.womenIncomeContributor === "Yes").length;
-    const contributorPct = (contributors / data.length) * 100;
-    const interestedBusiness = data.filter(
+    const answered = data.filter((f) => f.womenEmpowerment != null);
+    const base = answered.length || data.length;
+    const avgEmpowerment = mean(answered.map((f) => f.womenEmpowerment as number));
+    const contributors = answered.filter((f) => f.womenIncomeContributor === "Yes").length;
+    const contributorPct = (contributors / base) * 100;
+    const interestedBusiness = answered.filter(
       (f) => f.womenInterestedStartBusiness === "Yes"
     ).length;
-    const businessPct = (interestedBusiness / data.length) * 100;
-    const startedBusiness = data.filter(
+    const businessPct = (interestedBusiness / base) * 100;
+    const startedBusiness = answered.filter(
       (f) => f.womenStartBusiness === "Yes"
     ).length;
-    const startedPct = data.length ? (startedBusiness / data.length) * 100 : 0;
+    const startedPct = base ? (startedBusiness / base) * 100 : 0;
 
-    return { avgEmpowerment, contributorPct, businessPct, startedPct, contributors, interestedBusiness };
+    return { avgEmpowerment, contributorPct, businessPct, startedPct, contributors, interestedBusiness, answered: answered.length };
   }, [data]);
+
+  // 2026 only: the economic empowerment markers the midline asked (savings, accounts,
+  // SHG membership, control of earnings), from the midline extras keyed by farmer id.
+  const { extras } = useMidlineExtras();
+  const wee = useMemo(() => {
+    if (activeRound !== "midline" || !extras) return null;
+    const rows = data
+      .map((f) => ({ f, w: extras[String(f.id)]?.women ?? null, project: f.project }))
+      .filter((x): x is { f: Farmer; w: NonNullable<MidlineExtras["women"]>; project: Farmer["project"] } => x.w != null);
+    if (!rows.length) return null;
+    const share = (pick: (w: NonNullable<MidlineExtras["women"]>) => number | string | null | undefined, yes: number | string = 1, subset = rows) => {
+      const known = subset.filter((x) => pick(x.w) != null);
+      return known.length ? (known.filter((x) => pick(x.w) === yes).length / known.length) * 100 : 0;
+    };
+    const markers: { key: string; label: string; short: string; pick: (w: NonNullable<MidlineExtras["women"]>) => number | string | null | undefined; yes: number | string; color: string }[] = [
+      { key: "shg", label: "SHG member", short: "SHG", pick: (w) => w.shgMember, yes: "Yes", color: "#FB8500" },
+      { key: "saves", label: "Saves regularly", short: "Saves", pick: (w) => w.saves, yes: 1, color: "#8ECAE6" },
+      { key: "account", label: "Account in her name", short: "Account", pick: (w) => w.financialAccount, yes: 1, color: "#007BFF" },
+      { key: "asset", label: "Owns an asset", short: "Asset", pick: (w) => w.ownsAsset, yes: 1, color: "#FFB703" },
+      { key: "enterprise", label: "Runs an enterprise", short: "Enterprise", pick: (w) => w.enterprise, yes: 1, color: "#6F42C1" },
+      { key: "planning", label: "Local planning", short: "Planning", pick: (w) => w.communityPlanning, yes: 1, color: "#00CCCC" },
+    ];
+    const overall = markers.map((m) => ({ name: m.label, value: +share(m.pick, m.yes).toFixed(1), color: m.color }));
+    const byGroup = markers.map((m) => {
+      const row: Record<string, string | number> = { category: m.short };
+      for (const g of ["T-1", "T-2", "Control"] as const) row[g] = +share(m.pick, m.yes, rows.filter((x) => x.project === g)).toFixed(1);
+      return row;
+    });
+    const earners = rows.filter((x) => x.f.womenIncomeContributor === "Yes");
+    const shgMembers = rows.filter((x) => x.w.shgMember === "Yes");
+    return {
+      n: rows.length,
+      overall,
+      byGroup,
+      controlsEarnings: share((w) => w.controlsEarnings, 1, earners),
+      earners: earners.length,
+      shgViaTanager: share((w) => w.shgViaTanager, "Yes", shgMembers),
+      shgMembers: shgMembers.length,
+      workload: mean(rows.map((x) => x.w.workloadIndex).filter((v): v is number => v != null)),
+    };
+  }, [activeRound, extras, data]);
 
   // 8 survey questions grouped bar (Yes count per question)
   const surveyData = useMemo(() => {
@@ -362,12 +409,50 @@ export default function WomenSection({ data }: { data: Farmer[] }) {
         />
       </BentoGrid>
 
+      {/* 2026 economic empowerment markers (midline only) */}
+      {wee && (
+        <ChartContainer
+          title="Women's Economic Empowerment (2026)"
+          subtitle={`Savings, accounts, SHG membership and control of earnings, answered by an adult woman in ${formatNumber(wee.n)} households`}
+          tableData={wee.byGroup.map((r) => ({ Marker: r.category, "T-1 %": r["T-1"], "T-2 %": r["T-2"], "Control %": r.Control }))}
+        >
+          <div className="space-y-3">
+            <div className="grid grid-cols-3 gap-2">
+              <div className="rounded-lg px-3 py-2" style={{ background: "var(--card-bg)" }}>
+                <div className="text-[9px] uppercase tracking-wider text-[var(--text-tertiary)]">Women earning income</div>
+                <div className="text-base font-bold font-mono" style={{ color: "#6F42C1" }}>{formatNumber(wee.earners)}</div>
+                <div className="text-[9px] text-[var(--text-tertiary)]">{wee.controlsEarnings.toFixed(0)}% of them decide how it is used</div>
+              </div>
+              <div className="rounded-lg px-3 py-2" style={{ background: "var(--card-bg)" }}>
+                <div className="text-[9px] uppercase tracking-wider text-[var(--text-tertiary)]">SHG members</div>
+                <div className="text-base font-bold font-mono" style={{ color: "#FB8500" }}>{formatNumber(wee.shgMembers)}</div>
+                <div className="text-[9px] text-[var(--text-tertiary)]">{wee.shgViaTanager.toFixed(0)}% in groups formed via Tanager</div>
+              </div>
+              <div className="rounded-lg px-3 py-2" style={{ background: "var(--card-bg)" }}>
+                <div className="text-[9px] uppercase tracking-wider text-[var(--text-tertiary)]">Workload index</div>
+                <div className="text-base font-bold font-mono" style={{ color: "#00A17D" }}>{wee.workload.toFixed(1)}</div>
+                <div className="text-[9px] text-[var(--text-tertiary)]">½ chores + water/livestock + paid work, hours/day</div>
+              </div>
+            </div>
+            <MiniColorBarChart data={wee.overall} height={210} layout="vertical" tooltipTitle="% of women" tooltipFormatter={(v) => `${v.toFixed(1)}%`} />
+            <MiniGroupedBarChart
+              data={wee.byGroup}
+              keys={(["T-1", "T-2", "Control"] as const).map((g) => ({ dataKey: g, color: PROJECT_COLORS[g], label: PROJECT_SHORT[g] }))}
+              nameKey="category"
+              height={170}
+              tooltipTitle="% of women, by study group"
+              tooltipFormatter={(v) => `${v.toFixed(1)}%`}
+            />
+          </div>
+        </ChartContainer>
+      )}
+
       {/* Charts — only render charts that have meaningful data */}
       <div className="grid gap-3 grid-cols-1">
         {surveyData.some((d) => d.pct > 0) && (
           <ChartContainer
-            title="Empowerment Survey"
-            subtitle="'Yes' responses per question"
+            title={activeRound === "midline" ? "Women's Say in Decisions (2026)" : "Empowerment Survey"}
+            subtitle={`% of women with equal influence or more, per question (n = ${formatNumber(kpis.answered)})`}
             tableData={surveyTableData}
           >
             <BarChartComponent
@@ -376,7 +461,7 @@ export default function WomenSection({ data }: { data: Farmer[] }) {
               nameKey="name"
               layout="vertical"
               color="#8ECAE6"
-              height={160}
+              height={240}
               tooltipTitle="Survey Responses"
               tooltipFormatter={(v) => `${v}%`}
               tooltipUnit="%"

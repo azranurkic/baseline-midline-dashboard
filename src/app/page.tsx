@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import DrillDownMap from "@/components/maps/DrillDownMap";
 import CollapsibleFilterBar from "@/components/dashboard/CollapsibleFilterBar";
 import SectionTabs from "@/components/dashboard/SectionTabs";
@@ -26,8 +26,15 @@ import { MapPin, BarChart3, ChevronLeft, ChevronRight, BrainCircuit, ArrowRight,
 
 export default function DashboardPage() {
   const { loading, getRound } = useData();
-  const { geoFiltered, geoFilterRound, selection } = useGeo();
+  const { geoFiltered, geoFilterRound, selection, setComparePanelOnly, panelCount } = useGeo();
+  // Comparative view defaults to the households surveyed in both rounds; the
+  // flag is cleared whenever the comparative view is not showing.
+  const [panelPref, setPanelPref] = useState(true);
   const { panelOpen, togglePanel, panelWidth, viewMode, activeSection, setActiveSection } = useDashboardLayout();
+  useEffect(() => {
+    setComparePanelOnly(viewMode === "comparative" && panelPref);
+    return () => setComparePanelOnly(false);
+  }, [viewMode, panelPref, setComparePanelOnly]);
 
   const locationLabel =
     selection.village || selection.block || selection.district || "All Regions";
@@ -245,6 +252,30 @@ export default function DashboardPage() {
             >
               {viewMode === "comparative" ? (
                 <>
+                  <div className="flex items-center justify-between gap-2 mb-3 px-1">
+                    <span className="text-[10px] text-[var(--text-tertiary)] leading-snug">
+                      {panelPref
+                        ? `Comparing the ${panelCount.toLocaleString()} households interviewed in both 2024 and 2026, so every change is the same household over time. Above-LIB flags use each year's benchmark; the provisional 2026 benchmark is 21% higher than 2024's.`
+                        : "Comparing everyone surveyed in each round. The 2026 sample adds 1,169 new households, so group changes mix real change with a different set of households. Above-LIB flags use each year's benchmark; the provisional 2026 benchmark is 21% higher than 2024's."}
+                    </span>
+                    <div role="group" aria-label="Comparison population" className="flex items-center gap-0.5 p-0.5 rounded-md shrink-0" style={{ background: "var(--card-bg)", border: "1px solid var(--card-border)" }}>
+                      {([true, false] as const).map((v) => (
+                        <button
+                          key={String(v)}
+                          onClick={() => setPanelPref(v)}
+                          aria-pressed={panelPref === v}
+                          className="px-2 py-0.5 rounded text-[10px] font-semibold transition-colors"
+                          style={{
+                            color: panelPref === v ? "#FFB703" : "var(--text-tertiary)",
+                            background: panelPref === v ? "rgba(255,183,3,0.12)" : "transparent",
+                            border: `1px solid ${panelPref === v ? "rgba(255,183,3,0.4)" : "transparent"}`,
+                          }}
+                        >
+                          {v ? "Panel households" : "All households"}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                   {activeSection === "overview" && <OverviewComparative data={geoFiltered} />}
                   {activeSection === "income" && <IncomeComparative data={geoFiltered} />}
                   {activeSection === "crops" && <CropsComparative data={geoFiltered} />}

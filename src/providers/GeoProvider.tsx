@@ -21,6 +21,11 @@ interface GeoContextValue {
   geoFiltered: Farmer[];
   /** Apply current geo + demographic filters to any farmer array (for cross-round filtering) */
   geoFilterRound: (farmers: Farmer[]) => Farmer[];
+  /** Comparative view: restrict both rounds to the households surveyed in both (same ids) */
+  comparePanelOnly: boolean;
+  setComparePanelOnly: (v: boolean) => void;
+  /** Number of households present in both rounds */
+  panelCount: number;
   breadcrumbs: { level: GeoLevel; label: string }[];
   availableDistricts: string[];
   availableBlocks: string[];
@@ -55,6 +60,9 @@ const GeoContext = createContext<GeoContextValue>({
   resetGeo: () => {},
   geoFiltered: [],
   geoFilterRound: (f) => f,
+  comparePanelOnly: false,
+  setComparePanelOnly: () => {},
+  panelCount: 0,
   breadcrumbs: [],
   availableDistricts: [],
   availableBlocks: [],
@@ -74,7 +82,13 @@ const GeoContext = createContext<GeoContextValue>({
 });
 
 export function GeoProvider({ children }: { children: ReactNode }) {
-  const { farmers } = useData();
+  const { farmers, getRound } = useData();
+  const [comparePanelOnly, setComparePanelOnly] = useState(false);
+  // Households interviewed in both rounds keep the same id across rounds.
+  const panelIds = useMemo(() => {
+    const midIds = new Set(getRound("midline").farmers.map((f) => f.id));
+    return new Set(getRound("baseline").farmers.filter((f) => midIds.has(f.id)).map((f) => f.id));
+  }, [getRound]);
   const [selection, setSelection] = useState<GeoSelection>(INITIAL);
   const [genders, setGenders] = useState<string[]>([]);
   const [projects, setProjects] = useState<string[]>([...ALL_PROJECT_TYPES]);
@@ -100,6 +114,7 @@ export function GeoProvider({ children }: { children: ReactNode }) {
     (input: Farmer[]): Farmer[] => {
       const allProjActive = projects.length === ALL_PROJECT_TYPES.length;
       return input.filter((f) => {
+        if (comparePanelOnly && !panelIds.has(f.id)) return false;
         if (selection.district && f.district !== selection.district) return false;
         if (selection.block && f.block !== selection.block) return false;
         if (selection.village && f.village !== selection.village) return false;
@@ -110,7 +125,7 @@ export function GeoProvider({ children }: { children: ReactNode }) {
         return true;
       });
     },
-    [selection, genders, projects, castes, farmSizes]
+    [selection, genders, projects, castes, farmSizes, comparePanelOnly, panelIds]
   );
 
   const drillDown = useCallback((level: GeoLevel, value: string) => {
@@ -209,6 +224,9 @@ export function GeoProvider({ children }: { children: ReactNode }) {
       resetGeo,
       geoFiltered,
       geoFilterRound,
+      comparePanelOnly,
+      setComparePanelOnly,
+      panelCount: panelIds.size,
       breadcrumbs,
       availableDistricts,
       availableBlocks,
@@ -226,7 +244,7 @@ export function GeoProvider({ children }: { children: ReactNode }) {
       setFarmSizes,
       availableFarmSizes,
     }),
-    [selection, drillDown, drillUp, resetGeo, geoFiltered, geoFilterRound, breadcrumbs, availableDistricts, availableBlocks, availableVillages, genders, availableGenders, projects, castes, availableCastes, farmSizes, availableFarmSizes]
+    [selection, drillDown, drillUp, resetGeo, geoFiltered, geoFilterRound, comparePanelOnly, panelIds, breadcrumbs, availableDistricts, availableBlocks, availableVillages, genders, availableGenders, projects, castes, availableCastes, farmSizes, availableFarmSizes]
   );
 
   return (

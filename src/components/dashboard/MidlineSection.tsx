@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 import { Target, Sprout, Wrench, Landmark, Heart, Droplets, Scale } from "lucide-react";
 import type { Farmer, MidlineExtras } from "@/lib/data/types";
 import { PROJECT_COLORS, PROJECT_SHORT, GENDER_COLORS } from "@/lib/data/constants";
 import { getRoundDef } from "@/lib/data/round-config";
 import { formatUSD, formatNumber } from "@/lib/utils/formatters";
 import { median } from "@/lib/utils/statistics";
-import { loadExtras } from "@/lib/data/loader";
+import { useMidlineExtras } from "@/hooks/useMidlineExtras";
 import {
   Section,
   SubChart,
@@ -59,15 +59,7 @@ const GROUP_KEYS = GROUPS.map((g) => ({ dataKey: g, color: PROJECT_COLORS[g], la
 const pctFmt = (v: number) => `${v.toFixed(1)}%`;
 
 export default function MidlineSection({ data }: Props) {
-  const [extras, setExtras] = useState<Record<string, MidlineExtras> | null>(null);
-  const [extrasError, setExtrasError] = useState<string | null>(null);
-  useEffect(() => {
-    let cancelled = false;
-    loadExtras("midline")
-      .then((e) => { if (!cancelled) setExtras(e); })
-      .catch((err) => { if (!cancelled) setExtrasError(err instanceof Error ? err.message : "Failed to load midline measures"); });
-    return () => { cancelled = true; };
-  }, []);
+  const { extras, error: extrasError } = useMidlineExtras();
   const rows = useMemo<WithMidline[]>(() => {
     if (!extras) return [];
     return data.flatMap((f) => {
@@ -112,9 +104,9 @@ export default function MidlineSection({ data }: Props) {
         byGroup(growers, "Mint oil price (INR/kg, median)", (f) => f.midline.mint.priceInrKg, "median"),
         byGroup(growers, "Cost per kg of oil (INR, median)", (f) => f.midline.mint.costPerKgInr, "median"),
         byGroup(growers, "Mint area (acres, mean)", (f) => f.midline.mint.acre, "mean"),
-        byGroup(growers, "Sold any oil to an FPC (%)", (f) => f.midline.mint.soldToFpc, "share"),
-        byGroup(growers, "Share of oil sold to FPC (%, mean)", (f) => f.midline.mint.fpcShare, "mean"),
-        byGroup(growers, "Knew the market price before selling (%)", (f) => (f.midline.practices.knewMintPrice === "Yes, before selling" ? 1 : f.midline.practices.knewMintPrice ? 0 : null), "share"),
+        byGroup(growers, "Sold to FPC (%)", (f) => f.midline.mint.soldToFpc, "share"),
+        byGroup(growers, "Oil via FPC (% of sales)", (f) => f.midline.mint.fpcShare, "mean"),
+        byGroup(growers, "Knew price first (%)", (f) => (f.midline.practices.knewMintPrice === "Yes, before selling" ? 1 : f.midline.practices.knewMintPrice ? 0 : null), "share"),
         byGroup(growers, "GAP practices used, of 17 (mean)", (f) => f.midline.practices.gapScoreMint, "mean"),
       ],
       medianYield: median(growers.map((f) => f.midline.mint.yieldKgAcre).filter((v): v is number => v != null)),
@@ -127,13 +119,13 @@ export default function MidlineSection({ data }: Props) {
   const services = useMemo(() => {
     if (!rows.length) return null;
     const bars = [
-      { name: "Any training or advisory", value: pct(rows, (f) => f.trainingParticipation !== "3. No"), color: "#00CCCC" },
-      { name: "All inputs on time", value: share(rows, (m) => (m.practices.inputsOnTime === "Everything on time" ? 1 : m.practices.inputsOnTime ? 0 : null)), color: "#007BFF" },
-      { name: "Transport to buyer when needed", value: share(rows, (m) => m.practices.transportAccess), color: "#6F42C1" },
-      { name: "Keeps farm records", value: share(rows, (m) => (m.practices.recordsKept === "No records" ? 0 : m.practices.recordsKept ? 1 : null)), color: "#FFB703" },
-      { name: "Records shown and verified", value: share(rows, (m) => m.practices.recordsVerified), color: "#FB8500" },
+      { name: "Training or advisory", value: pct(rows, (f) => f.trainingParticipation !== "3. No"), color: "#00CCCC" },
+      { name: "Inputs all on time", value: share(rows, (m) => (m.practices.inputsOnTime === "Everything on time" ? 1 : m.practices.inputsOnTime ? 0 : null)), color: "#007BFF" },
+      { name: "Transport when needed", value: share(rows, (m) => m.practices.transportAccess), color: "#6F42C1" },
+      { name: "Keeps records", value: share(rows, (m) => (m.practices.recordsKept === "No records" ? 0 : m.practices.recordsKept ? 1 : null)), color: "#FFB703" },
+      { name: "Records verified", value: share(rows, (m) => m.practices.recordsVerified), color: "#FB8500" },
       { name: "FPC member", value: share(rows, (m) => m.fpc.member), color: "#219EBC" },
-      { name: "Attended an FPC meeting", value: share(rows.filter((f) => f.midline.fpc.member === 1), (m) => m.fpc.attendedMeeting), color: "#17A2B8" },
+      { name: "FPC meeting (members)", value: share(rows.filter((f) => f.midline.fpc.member === 1), (m) => m.fpc.attendedMeeting), color: "#17A2B8" },
     ].map((d) => ({ ...d, value: +d.value.toFixed(1) }));
     const byGroupRows = [
       byGroup(rows, "Training sessions (mean)", (f) => f.midline.practices.trainingSessions, "mean"),
@@ -151,10 +143,10 @@ export default function MidlineSection({ data }: Props) {
     if (!rows.length) return null;
     const pairs: [string, (m: MidlineExtras) => number | null, (m: MidlineExtras) => number | null][] = [
       ["Bank", (m) => m.finance.accessBank, (m) => m.finance.useBank],
-      ["Kisan Credit Card", (m) => m.finance.accessKcc, (m) => m.finance.useKcc],
-      ["Cooperative", (m) => m.finance.accessCoop, (m) => m.finance.useCoop],
-      ["Microfinance", (m) => m.finance.accessMfi, (m) => m.finance.useMfi],
-      ["Informal lender", (m) => m.finance.accessInformal, (m) => m.finance.useInformal],
+      ["KCC", (m) => m.finance.accessKcc, (m) => m.finance.useKcc],
+      ["Co-op", (m) => m.finance.accessCoop, (m) => m.finance.useCoop],
+      ["MFI", (m) => m.finance.accessMfi, (m) => m.finance.useMfi],
+      ["Informal", (m) => m.finance.accessInformal, (m) => m.finance.useInformal],
       ["Insurance", (m) => m.finance.accessInsurance, (m) => m.finance.useInsurance],
     ];
     const accessUse = pairs.map(([category, a, u]) => ({ category, access: +share(rows, a).toFixed(1), use: +share(rows, u).toFixed(1) }));
@@ -164,7 +156,7 @@ export default function MidlineSection({ data }: Props) {
       color: ["#00CCCC", "#007BFF", "#6F42C1", "#FFB703", "#FB8500"][i],
     }));
     const insurance = ["Crop insurance (PMFBY)", "Health", "Life", "Livestock", "Accident"].map((n, i) => ({
-      name: n,
+      name: n.replace("Crop insurance (PMFBY)", "Crop (PMFBY)"),
       value: +pct(rows, (f) => (f.midline.finance.insuranceHeld ?? []).includes(n)).toFixed(1),
       color: ["#00CCCC", "#007BFF", "#6F42C1", "#FFB703", "#FB8500"][i],
     }));
@@ -289,9 +281,9 @@ export default function MidlineSection({ data }: Props) {
           <>
             <div className="grid grid-cols-2 gap-x-4 px-1">
               <StatRow label="Households" value={formatNumber(rows.length)} />
-              <StatRow label="Panel (kept baseline id)" value={formatNumber(sample.panel)} color="#00A17D" sub="comparable household by household" />
+              <StatRow label="Panel (kept baseline id)" value={formatNumber(sample.panel)} color="#00A17D" sub="linked by id" />
               <StatRow label="New in 2026" value={formatNumber(sample.newHouseholds)} />
-              <StatRow label="Analysis sample" value={formatNumber(sample.analysisSample)} sub="study arm known" />
+              <StatRow label="Analysis sample" value={formatNumber(sample.analysisSample)} sub="arm known" />
               <StatRow label="Flagged suspect (QC)" value={formatNumber(sample.suspect)} color="#FB8500" />
               <StatRow label="Income incomplete" value={formatNumber(sample.incomplete)} color="#FB8500" />
             </div>
@@ -314,7 +306,7 @@ export default function MidlineSection({ data }: Props) {
               <StatRow label="Median mint yield" value={`${mint.medianYield.toFixed(0)} kg/acre`} color="#00CCCC" />
               <StatRow label="Median oil price" value={`₹${formatNumber(Math.round(mint.medianPrice))}/kg`} color="#FFB703" />
               <StatRow label="Sold any oil to an FPC" value={pctFmt(mint.fpcSellers)} color="#219EBC" />
-              <StatRow label="FPC price vs other buyers" value={`${mint.fpcPremium >= 0 ? "+" : ""}₹${mint.fpcPremium.toFixed(0)}/kg`} sub="among growers who sold to both" />
+              <StatRow label="FPC price vs other buyers" value={`${mint.fpcPremium >= 0 ? "+" : ""}₹${mint.fpcPremium.toFixed(0)}/kg`} sub="sold to both" />
             </div>
             <SubChart title="Mint yield by group (kg/acre)" tableData={groupTable(mint.table)}
               expandedContent={<MiniGroupedBarChart data={mint.table} keys={GROUP_KEYS} nameKey="category" height={320} tooltipTitle="Mint economics" />}>
@@ -343,7 +335,7 @@ export default function MidlineSection({ data }: Props) {
         )}
       </Section>
 
-      <Section id="midline-finance" title="Finance, Insurance and Safety Nets" icon={<Landmark size={14} />} description="Access against use for each source of finance, insurance held and safety-net programmes" expandable
+      <Section id="midline-finance" title="Finance, Insurance and Safety Nets" icon={<Landmark size={14} />} description="Access against use for each source of finance (KCC = Kisan Credit Card, MFI = microfinance), insurance held and safety-net programmes" expandable
         tableData={finance ? finance.accessUse.map((d) => ({ Source: d.category, "Access %": d.access, "Use %": d.use })) : []}>
         {finance && (
           <>
