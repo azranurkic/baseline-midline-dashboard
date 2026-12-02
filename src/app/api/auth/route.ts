@@ -27,7 +27,9 @@ function checkRateLimit(ip: string): boolean {
 
 // --------------- User parsing ---------------
 function parseUsers(): Map<string, UserEntry> {
-  const raw = process.env.AUTH_USERS ?? "";
+  // AUTH_USERS_EXTRA lets further logins be added as a separate setting without
+  // editing the original list (user:password pairs, comma separated, same format).
+  const raw = [process.env.AUTH_USERS ?? "", process.env.AUTH_USERS_EXTRA ?? ""].filter(Boolean).join(",");
   const map = new Map<string, UserEntry>();
 
   for (const pair of raw.split(",")) {
